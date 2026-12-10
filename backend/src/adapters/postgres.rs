@@ -18,7 +18,11 @@ pub type TxFuture<'c, T> = Pin<Box<dyn Future<Output = PortResult<T>> + Send + '
 
 /// Lazy pool: the Lambda starts even if the DB is momentarily unreachable.
 pub fn connect_lazy(cfg: &AppConfig) -> PgPool {
-    let ssl = if cfg.environment == "local" { PgSslMode::Prefer } else { PgSslMode::Require };
+    let ssl = if cfg.environment == "local" {
+        PgSslMode::Prefer
+    } else {
+        PgSslMode::Require
+    };
     let opts = PgConnectOptions::new()
         .host(&cfg.db_host)
         .port(cfg.db_port)

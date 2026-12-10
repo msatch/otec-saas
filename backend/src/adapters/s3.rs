@@ -16,7 +16,9 @@ pub fn validate_key(organization_id: Uuid, key: &str) -> PortResult<()> {
     let bad = rest.is_empty()
         || key.contains('\\')
         || key.contains('\0')
-        || rest.split('/').any(|seg| seg.is_empty() || seg == "." || seg == "..");
+        || rest
+            .split('/')
+            .any(|seg| seg.is_empty() || seg == "." || seg == "..");
     if bad {
         return Err(PortError::Validation("invalid storage key".to_owned()));
     }

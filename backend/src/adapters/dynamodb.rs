@@ -113,7 +113,8 @@ impl AuditEventStore for DynamoStore {
     }
 
     async fn list_recent(&self, organization_id: Uuid, limit: i32) -> PortResult<Vec<AuditEvent>> {
-        self.query_events(None, "PK", format!("ORG#{organization_id}#AUDIT"), limit).await
+        self.query_events(None, "PK", format!("ORG#{organization_id}#AUDIT"), limit)
+            .await
     }
 
     async fn list_by_clause(
@@ -143,7 +144,10 @@ impl TokenStore for DynamoStore {
             .item("PK", s(format!("TOKEN#{token_hash}")))
             .item("SK", s("META"))
             .item("entity", s(record.kind.as_str()))
-            .item("expires_at", AttributeValue::N(record.expires_at.timestamp().to_string()))
+            .item(
+                "expires_at",
+                AttributeValue::N(record.expires_at.timestamp().to_string()),
+            )
             .item("payload", s(payload))
             .condition_expression("attribute_not_exists(PK)")
             .send()

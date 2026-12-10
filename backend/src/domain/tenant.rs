@@ -52,7 +52,11 @@ mod tests {
     use super::*;
 
     fn ctx(role: Role) -> TenantContext {
-        TenantContext { organization_id: Uuid::nil(), user_id: Uuid::nil(), role }
+        TenantContext {
+            organization_id: Uuid::nil(),
+            user_id: Uuid::nil(),
+            role,
+        }
     }
 
     #[test]

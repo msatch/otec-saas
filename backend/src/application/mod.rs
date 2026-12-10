@@ -86,10 +86,20 @@ const PRESIGN_TTL: Duration = Duration::from_secs(300);
 pub fn sanitize_filename(name: &str) -> String {
     let cleaned: String = name
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     let trimmed = cleaned.trim_start_matches('.');
-    if trimmed.is_empty() { "archivo".to_owned() } else { trimmed.chars().take(100).collect() }
+    if trimmed.is_empty() {
+        "archivo".to_owned()
+    } else {
+        trimmed.chars().take(100).collect()
+    }
 }
 
 impl EvidenceService {
@@ -119,11 +129,17 @@ impl EvidenceService {
             .storage
             .presign_put(ctx.organization_id, &key, content_type, PRESIGN_TTL)
             .await?;
-        Ok(PresignedUpload { key, url, expires_in_seconds: PRESIGN_TTL.as_secs() })
+        Ok(PresignedUpload {
+            key,
+            url,
+            expires_in_seconds: PRESIGN_TTL.as_secs(),
+        })
     }
 
     pub async fn presign_download(&self, ctx: &TenantContext, key: &str) -> PortResult<String> {
-        self.storage.presign_get(ctx.organization_id, key, PRESIGN_TTL).await
+        self.storage
+            .presign_get(ctx.organization_id, key, PRESIGN_TTL)
+            .await
     }
 }
 

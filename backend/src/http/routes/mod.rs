@@ -21,7 +21,11 @@ type Shared = State<Arc<AppState>>;
 
 async fn health(State(s): Shared) -> (StatusCode, Json<Value>) {
     let report = s.health.check().await;
-    let status = if report.status == "ok" { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE };
+    let status = if report.status == "ok" {
+        StatusCode::OK
+    } else {
+        StatusCode::SERVICE_UNAVAILABLE
+    };
     (status, Json(json!(report)))
 }
 
@@ -57,14 +61,19 @@ async fn presign(
     Tenant(ctx): Tenant,
     Json(req): Json<PresignRequest>,
 ) -> Result<Json<Value>, ApiError> {
-    let out = s.evidence.presign_upload(&ctx, &req.filename, &req.content_type).await?;
+    let out = s
+        .evidence
+        .presign_upload(&ctx, &req.filename, &req.content_type)
+        .await?;
     Ok(Json(json!({ "data": out })))
 }
 
 async fn audit_room(State(s): Shared, Tenant(ctx): Tenant) -> Result<Json<Value>, ApiError> {
     let events = s.audit.recent(&ctx, 50).await?;
     let readiness = s.readiness.current(&ctx).await?;
-    Ok(Json(json!({ "data": { "events": events, "readiness": readiness } })))
+    Ok(Json(
+        json!({ "data": { "events": events, "readiness": readiness } }),
+    ))
 }
 
 /// Authenticated module route not built yet.
@@ -84,8 +93,18 @@ fn cors(origins: &[String]) -> CorsLayer {
     let allowed: Vec<HeaderValue> = origins.iter().filter_map(|o| o.parse().ok()).collect();
     CorsLayer::new()
         .allow_origin(AllowOrigin::list(allowed))
-        .allow_methods([Method::GET, Method::POST, Method::PUT, Method::PATCH, Method::DELETE])
-        .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE])
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+        ])
+        .allow_headers([
+            header::AUTHORIZATION,
+            header::CONTENT_TYPE,
+            HeaderName::from_static("x-organization-id"),
+        ])
 }
 
 pub fn router(state: Arc<AppState>) -> Router {
@@ -99,7 +118,10 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/course-runs", get(stub_private).post(stub_private))
         .route("/api/v1/relators", get(stub_private).post(stub_private))
         .route("/api/v1/suppliers", get(stub_private).post(stub_private))
-        .route("/api/v1/sgc/documents", get(stub_private).post(stub_private))
+        .route(
+            "/api/v1/sgc/documents",
+            get(stub_private).post(stub_private),
+        )
         .route("/api/v1/surveys", get(stub_private).post(stub_private))
         .route("/api/v1/capa", get(stub_private).post(stub_private))
         .route("/api/v1/audit-room", get(audit_room))
@@ -108,7 +130,10 @@ pub fn router(state: Arc<AppState>) -> Router {
             "/api/public/relator-upload/{token}",
             get(stub_public_param).post(stub_public_param),
         )
-        .route("/api/public/surveys/{token}", get(stub_public_param).post(stub_public_param))
+        .route(
+            "/api/public/surveys/{token}",
+            get(stub_public_param).post(stub_public_param),
+        )
         .route("/api/public/complaints/{org_slug}", post(stub_public_param))
         .route("/api/public/audit-room/{token}", get(stub_public_param))
         .route("/api/public/verify/{diploma_code}", get(stub_public_param))

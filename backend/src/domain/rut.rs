@@ -111,7 +111,12 @@ mod tests {
 
     #[test]
     fn parses_various_formats() {
-        for s in ["12.345.678-5", "12345678-5", "123456785", " 12.345.678 - 5 "] {
+        for s in [
+            "12.345.678-5",
+            "12345678-5",
+            "123456785",
+            " 12.345.678 - 5 ",
+        ] {
             assert_eq!(Rut::parse(s).unwrap().normalized(), "12345678-5");
         }
     }

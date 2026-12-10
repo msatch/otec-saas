@@ -67,7 +67,11 @@ pub struct ChecklistItem {
     pub modalities: &'static [Modality],
 }
 
-const ALL: &[Modality] = &[Modality::Presencial, Modality::Sincronico, Modality::Elearning];
+const ALL: &[Modality] = &[
+    Modality::Presencial,
+    Modality::Sincronico,
+    Modality::Elearning,
+];
 const LIVE: &[Modality] = &[Modality::Presencial, Modality::Sincronico];
 
 /// Clause 8 checklist for a *Carpeta del Curso*.
@@ -150,18 +154,29 @@ mod tests {
 
     #[test]
     fn checklist_weights_per_modality_are_sane() {
-        for m in [Modality::Presencial, Modality::Sincronico, Modality::Elearning] {
+        for m in [
+            Modality::Presencial,
+            Modality::Sincronico,
+            Modality::Elearning,
+        ] {
             let total: u32 = checklist_for(m).iter().map(|i| u32::from(i.weight)).sum();
             assert!(total > 0);
         }
-        assert!(checklist_for(Modality::Presencial).iter().any(|i| i.code == "8.asistencia"));
-        assert!(!checklist_for(Modality::Elearning).iter().any(|i| i.code == "8.asistencia"));
+        assert!(checklist_for(Modality::Presencial)
+            .iter()
+            .any(|i| i.code == "8.asistencia"));
+        assert!(!checklist_for(Modality::Elearning)
+            .iter()
+            .any(|i| i.code == "8.asistencia"));
     }
 
     #[test]
     fn score_is_deterministic() {
         assert_eq!(course_readiness_score(Modality::Presencial, &[]), 0);
-        let all: Vec<&str> = checklist_for(Modality::Presencial).iter().map(|i| i.code).collect();
+        let all: Vec<&str> = checklist_for(Modality::Presencial)
+            .iter()
+            .map(|i| i.code)
+            .collect();
         assert_eq!(course_readiness_score(Modality::Presencial, &all), 100);
         assert_eq!(
             course_readiness_score(Modality::Presencial, &["8.programa", "nope"]),
@@ -171,14 +186,20 @@ mod tests {
 
     #[test]
     fn overall_readiness_averages_clauses() {
-        let r = readiness_from_clauses(&[ClauseReadiness { clause: 8, score: 70 }]);
+        let r = readiness_from_clauses(&[ClauseReadiness {
+            clause: 8,
+            score: 70,
+        }]);
         assert_eq!(r.overall, 10);
         assert_eq!(r.by_clause.len(), 7);
     }
 
     #[test]
     fn modality_roundtrip() {
-        assert_eq!(Modality::parse(Modality::Elearning.as_str()), Some(Modality::Elearning));
+        assert_eq!(
+            Modality::parse(Modality::Elearning.as_str()),
+            Some(Modality::Elearning)
+        );
         assert_eq!(Modality::parse("x"), None);
     }
 }

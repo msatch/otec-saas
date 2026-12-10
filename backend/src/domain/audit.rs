@@ -43,7 +43,8 @@ impl AuditEvent {
     pub fn sort_key(&self) -> String {
         format!(
             "TS#{}#{}",
-            self.occurred_at.to_rfc3339_opts(SecondsFormat::Millis, true),
+            self.occurred_at
+                .to_rfc3339_opts(SecondsFormat::Millis, true),
             self.event_id
         )
     }
@@ -64,7 +65,15 @@ mod tests {
     #[test]
     fn keys_are_scoped_and_sortable() {
         let org = Uuid::nil();
-        let a = AuditEvent::new(org, 8, "course.closed", None, "course_run", "1", serde_json::json!({}));
+        let a = AuditEvent::new(
+            org,
+            8,
+            "course.closed",
+            None,
+            "course_run",
+            "1",
+            serde_json::json!({}),
+        );
         assert_eq!(a.partition_key(), format!("ORG#{org}#AUDIT"));
         assert_eq!(a.clause_partition_key(), format!("ORG#{org}#CLAUSE#8"));
         assert!(a.sort_key().starts_with("TS#"));

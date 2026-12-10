@@ -73,12 +73,8 @@ pub trait EvidenceStorage: Send + Sync {
 #[async_trait]
 pub trait ReadinessCache: Send + Sync {
     async fn get(&self, organization_id: Uuid, year: i32) -> PortResult<Option<ReadinessScore>>;
-    async fn put(
-        &self,
-        organization_id: Uuid,
-        year: i32,
-        score: &ReadinessScore,
-    ) -> PortResult<()>;
+    async fn put(&self, organization_id: Uuid, year: i32, score: &ReadinessScore)
+        -> PortResult<()>;
 }
 
 #[async_trait]

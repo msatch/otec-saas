@@ -51,7 +51,6 @@ jobs:
       - run: npx cdk synth -c stage=dev
         env:
           CDK_DEFAULT_REGION: us-east-1
-          CDK_DEFAULT_ACCOUNT: "000000000000"
           LAMBDA_ASSET_PATH: placeholder-lambda
 
   frontend-mui:

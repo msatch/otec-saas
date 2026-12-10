@@ -69,8 +69,8 @@ impl AppConfig {
                 .collect()
         } else {
             let stage = std::env::var("STAGE").unwrap_or_else(|_| "dev".to_owned());
-            let prefix = std::env::var("SSM_PREFIX")
-                .unwrap_or_else(|_| format!("/otec-aldia/{stage}"));
+            let prefix =
+                std::env::var("SSM_PREFIX").unwrap_or_else(|_| format!("/otec-aldia/{stage}"));
             load_parameters(&prefix)
                 .await
                 .map_err(|e| ConfigError::Load(e.to_string()))?

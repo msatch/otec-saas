@@ -40,17 +40,27 @@ impl ApiError {
     fn parts(&self) -> (StatusCode, &'static str, String) {
         match self {
             Self::BadRequest(m) => (StatusCode::BAD_REQUEST, "bad_request", m.clone()),
-            Self::Unauthorized => {
-                (StatusCode::UNAUTHORIZED, "unauthorized", "Autenticación requerida".to_owned())
-            }
-            Self::Forbidden => {
-                (StatusCode::FORBIDDEN, "forbidden", "No tienes permisos para esta acción".to_owned())
-            }
-            Self::NotFound => (StatusCode::NOT_FOUND, "not_found", "Recurso no encontrado".to_owned()),
+            Self::Unauthorized => (
+                StatusCode::UNAUTHORIZED,
+                "unauthorized",
+                "Autenticación requerida".to_owned(),
+            ),
+            Self::Forbidden => (
+                StatusCode::FORBIDDEN,
+                "forbidden",
+                "No tienes permisos para esta acción".to_owned(),
+            ),
+            Self::NotFound => (
+                StatusCode::NOT_FOUND,
+                "not_found",
+                "Recurso no encontrado".to_owned(),
+            ),
             Self::Conflict(m) => (StatusCode::CONFLICT, "conflict", m.clone()),
-            Self::Validation(m) => {
-                (StatusCode::UNPROCESSABLE_ENTITY, "validation_error", format!("Dato inválido: {m}"))
-            }
+            Self::Validation(m) => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "validation_error",
+                format!("Dato inválido: {m}"),
+            ),
             Self::NotImplemented => (
                 StatusCode::NOT_IMPLEMENTED,
                 "not_implemented",
@@ -61,9 +71,11 @@ impl ApiError {
                 "service_unavailable",
                 "Servicio temporalmente no disponible".to_owned(),
             ),
-            Self::Internal => {
-                (StatusCode::INTERNAL_SERVER_ERROR, "internal_error", "Error interno".to_owned())
-            }
+            Self::Internal => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal_error",
+                "Error interno".to_owned(),
+            ),
         }
     }
 }
@@ -112,9 +124,10 @@ pub async fn inject_request_id(req: Request, next: Next) -> Response {
         return res;
     };
     let (mut parts, _) = res.into_parts();
-    parts
-        .headers
-        .insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    parts.headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/json"),
+    );
     parts.headers.remove(header::CONTENT_LENGTH);
     let payload = body(info.code, &info.message, request_id.as_deref()).to_string();
     Response::from_parts(parts, axum::body::Body::from(payload))
@@ -132,7 +145,13 @@ mod tests {
         assert!(!msg.contains("relation"));
         let e: ApiError = PortError::Unavailable("aws secret".into()).into();
         assert_eq!(e.parts().0, StatusCode::SERVICE_UNAVAILABLE);
-        assert_eq!(ApiError::from(PortError::Forbidden).parts().0, StatusCode::FORBIDDEN);
-        assert_eq!(ApiError::from(PortError::NotFound).parts().0, StatusCode::NOT_FOUND);
+        assert_eq!(
+            ApiError::from(PortError::Forbidden).parts().0,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            ApiError::from(PortError::NotFound).parts().0,
+            StatusCode::NOT_FOUND
+        );
     }
 }

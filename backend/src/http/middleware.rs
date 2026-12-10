@@ -34,8 +34,14 @@ fn dev_context(parts: &Parts) -> Result<TenantContext, ApiError> {
     let user_id = header(parts, "x-dev-user-id")
         .and_then(|v| Uuid::parse_str(v).ok())
         .ok_or(ApiError::Unauthorized)?;
-    let role = header(parts, "x-dev-role").and_then(Role::parse).unwrap_or(Role::Owner);
-    Ok(TenantContext { organization_id, user_id, role })
+    let role = header(parts, "x-dev-role")
+        .and_then(Role::parse)
+        .unwrap_or(Role::Owner);
+    Ok(TenantContext {
+        organization_id,
+        user_id,
+        role,
+    })
 }
 
 impl FromRequestParts<Arc<AppState>> for Tenant {
@@ -45,7 +51,8 @@ impl FromRequestParts<Arc<AppState>> for Tenant {
         parts: &mut Parts,
         state: &Arc<AppState>,
     ) -> Result<Self, Self::Rejection> {
-        if let Some(token) = header(parts, "authorization").and_then(|v| v.strip_prefix("Bearer ")) {
+        if let Some(token) = header(parts, "authorization").and_then(|v| v.strip_prefix("Bearer "))
+        {
             return verify_jwt(state, token).map(Tenant);
         }
         if state.config.dev_auth {
