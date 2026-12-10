@@ -1,0 +1,162 @@
+use std::collections::HashMap;
+use std::fmt;
+
+use crate::adapters::ssm::load_parameters;
+
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("missing configuration key `{0}`")]
+    Missing(&'static str),
+    #[error("invalid configuration value for `{0}`")]
+    Invalid(&'static str),
+    #[error("could not load configuration: {0}")]
+    Load(String),
+}
+
+#[derive(Clone)]
+pub struct AppConfig {
+    pub environment: String,
+    pub cors_allowed_origins: Vec<String>,
+    pub db_host: String,
+    pub db_port: u16,
+    pub db_name: String,
+    pub db_username: String,
+    pub db_password: String,
+    pub dynamodb_table_name: String,
+    pub evidence_bucket: String,
+    pub jwt_issuer: String,
+    pub jwt_audience: String,
+    /// Header-based dev auth. Refused when `environment` is production.
+    pub dev_auth: bool,
+}
+
+impl fmt::Debug for AppConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AppConfig")
+            .field("environment", &self.environment)
+            .field("db_host", &self.db_host)
+            .field("db_name", &self.db_name)
+            .field("db_password", &"<redacted>")
+            .field("dynamodb_table_name", &self.dynamodb_table_name)
+            .field("evidence_bucket", &self.evidence_bucket)
+            .finish_non_exhaustive()
+    }
+}
+
+const ENV_KEYS: [(&str, &str); 11] = [
+    ("app/environment", "APP_ENVIRONMENT"),
+    ("app/cors-allowed-origins", "APP_CORS_ALLOWED_ORIGINS"),
+    ("db/host", "DB_HOST"),
+    ("db/port", "DB_PORT"),
+    ("db/name", "DB_NAME"),
+    ("db/username", "DB_USERNAME"),
+    ("db/password", "DB_PASSWORD"),
+    ("dynamodb/table-name", "DYNAMODB_TABLE_NAME"),
+    ("s3/evidence-bucket", "S3_EVIDENCE_BUCKET"),
+    ("auth/jwt-issuer", "AUTH_JWT_ISSUER"),
+    ("auth/jwt-audience", "AUTH_JWT_AUDIENCE"),
+];
+
+impl AppConfig {
+    /// `CONFIG_SOURCE=env` reads environment variables; otherwise SSM under `SSM_PREFIX`.
+    pub async fn load() -> Result<Self, ConfigError> {
+        let dev_auth = std::env::var("DEV_AUTH").is_ok_and(|v| v == "1");
+        let source = std::env::var("CONFIG_SOURCE").unwrap_or_default();
+        let params = if source == "env" {
+            ENV_KEYS
+                .iter()
+                .filter_map(|(k, e)| std::env::var(e).ok().map(|v| ((*k).to_owned(), v)))
+                .collect()
+        } else {
+            let stage = std::env::var("STAGE").unwrap_or_else(|_| "dev".to_owned());
+            let prefix = std::env::var("SSM_PREFIX")
+                .unwrap_or_else(|_| format!("/otec-aldia/{stage}"));
+            load_parameters(&prefix)
+                .await
+                .map_err(|e| ConfigError::Load(e.to_string()))?
+        };
+        Self::from_parameters(&params, dev_auth)
+    }
+
+    /// Pure parser over keys such as `db/host`.
+    pub fn from_parameters(
+        p: &HashMap<String, String>,
+        dev_auth: bool,
+    ) -> Result<Self, ConfigError> {
+        fn req(p: &HashMap<String, String>, k: &'static str) -> Result<String, ConfigError> {
+            p.get(k)
+                .map(|v| v.trim().to_owned())
+                .filter(|v| !v.is_empty())
+                .ok_or(ConfigError::Missing(k))
+        }
+        let environment = req(p, "app/environment")?;
+        if dev_auth && environment == "prod" {
+            return Err(ConfigError::Invalid("DEV_AUTH must not be enabled in prod"));
+        }
+        Ok(Self {
+            cors_allowed_origins: req(p, "app/cors-allowed-origins")?
+                .split(',')
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty())
+                .collect(),
+            environment,
+            db_host: req(p, "db/host")?,
+            db_port: req(p, "db/port")?
+                .parse()
+                .map_err(|_| ConfigError::Invalid("db/port"))?,
+            db_name: req(p, "db/name")?,
+            db_username: req(p, "db/username")?,
+            db_password: req(p, "db/password")?,
+            dynamodb_table_name: req(p, "dynamodb/table-name")?,
+            evidence_bucket: req(p, "s3/evidence-bucket")?,
+            jwt_issuer: req(p, "auth/jwt-issuer")?,
+            jwt_audience: req(p, "auth/jwt-audience")?,
+            dev_auth,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn params() -> HashMap<String, String> {
+        ENV_KEYS
+            .iter()
+            .map(|(k, _)| {
+                let v = match *k {
+                    "db/port" => "5432",
+                    "app/cors-allowed-origins" => "https://a.cl, https://b.cl",
+                    "app/environment" => "dev",
+                    _ => "x",
+                };
+                ((*k).to_owned(), v.to_owned())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn parses_full_set() {
+        let c = AppConfig::from_parameters(&params(), false).unwrap();
+        assert_eq!(c.db_port, 5432);
+        assert_eq!(c.cors_allowed_origins, vec!["https://a.cl", "https://b.cl"]);
+        assert!(!format!("{c:?}").contains("db_password: \"x\""));
+    }
+
+    #[test]
+    fn reports_missing_key() {
+        let mut p = params();
+        p.remove("db/host");
+        assert!(matches!(
+            AppConfig::from_parameters(&p, false),
+            Err(ConfigError::Missing("db/host"))
+        ));
+    }
+
+    #[test]
+    fn rejects_dev_auth_in_prod() {
+        let mut p = params();
+        p.insert("app/environment".into(), "prod".into());
+        assert!(AppConfig::from_parameters(&p, true).is_err());
+    }
+}

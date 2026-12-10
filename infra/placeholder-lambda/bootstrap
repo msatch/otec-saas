@@ -1,0 +1,4 @@
+#!/bin/sh
+# Placeholder until the first Rust build (backend/target/lambda/otec-api).
+echo "placeholder" >&2
+exit 1

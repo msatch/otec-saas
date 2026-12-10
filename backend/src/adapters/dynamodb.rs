@@ -1,0 +1,225 @@
+//! Single-table adapter for `otec-aldia-${stage}-core`.
+//!
+//! - audit events: `PK=ORG#<org>#AUDIT`, `SK=TS#<iso>#<ulid>`, `GSI1PK=ORG#<org>#CLAUSE#<n>`
+//! - tokens: `PK=TOKEN#<sha256>`, `SK=META`, TTL attribute `expires_at` (epoch seconds)
+//! - readiness cache: `PK=ORG#<org>#READINESS`, `SK=CYCLE#<year>`
+
+use async_trait::async_trait;
+use aws_sdk_dynamodb::types::AttributeValue;
+use aws_sdk_dynamodb::Client;
+use chrono::Utc;
+use sha2::{Digest, Sha256};
+use uuid::Uuid;
+
+use crate::domain::audit::AuditEvent;
+use crate::domain::entities::TokenRecord;
+use crate::domain::nch2728::{is_valid_clause_ref, ReadinessScore};
+use crate::ports::{AuditEventStore, PortError, PortResult, ReadinessCache, TokenStore};
+
+pub const GSI1: &str = "GSI1";
+
+/// SHA-256 hex of a raw token; only the hash is ever persisted.
+pub fn hash_token(raw: &str) -> String {
+    hex::encode(Sha256::digest(raw.as_bytes()))
+}
+
+#[derive(Clone)]
+pub struct DynamoStore {
+    client: Client,
+    table: String,
+}
+
+impl DynamoStore {
+    pub fn new(client: Client, table: String) -> Self {
+        Self { client, table }
+    }
+
+    async fn query_events(
+        &self,
+        index: Option<&str>,
+        pk_attr: &str,
+        pk: String,
+        limit: i32,
+    ) -> PortResult<Vec<AuditEvent>> {
+        let mut q = self
+            .client
+            .query()
+            .table_name(&self.table)
+            .key_condition_expression("#pk = :pk")
+            .expression_attribute_names("#pk", pk_attr)
+            .expression_attribute_values(":pk", AttributeValue::S(pk))
+            .scan_index_forward(false)
+            .limit(limit.clamp(1, 500));
+        if let Some(i) = index {
+            q = q.index_name(i);
+        }
+        let out = q.send().await.map_err(unavailable)?;
+        out.items()
+            .iter()
+            .map(parse_payload::<AuditEvent>)
+            .collect()
+    }
+}
+
+fn unavailable<E: std::fmt::Display>(e: E) -> PortError {
+    PortError::Unavailable(e.to_string())
+}
+
+fn s(v: impl Into<String>) -> AttributeValue {
+    AttributeValue::S(v.into())
+}
+
+fn parse_payload<T: serde::de::DeserializeOwned>(
+    item: &std::collections::HashMap<String, AttributeValue>,
+) -> PortResult<T> {
+    let raw = item
+        .get("payload")
+        .and_then(|v| v.as_s().ok())
+        .ok_or_else(|| PortError::Internal("item without payload".to_owned()))?;
+    serde_json::from_str(raw).map_err(|e| PortError::Internal(e.to_string()))
+}
+
+#[async_trait]
+impl AuditEventStore for DynamoStore {
+    async fn append(&self, event: &AuditEvent) -> PortResult<()> {
+        if !is_valid_clause_ref(event.clause_ref) {
+            return Err(PortError::Validation("invalid NCh 2728 clause".to_owned()));
+        }
+        let payload =
+            serde_json::to_string(event).map_err(|e| PortError::Internal(e.to_string()))?;
+        let sk = event.sort_key();
+        self.client
+            .put_item()
+            .table_name(&self.table)
+            .item("PK", s(event.partition_key()))
+            .item("SK", s(sk.clone()))
+            .item("GSI1PK", s(event.clause_partition_key()))
+            .item("GSI1SK", s(sk))
+            .item("entity", s("audit_event"))
+            .item("payload", s(payload))
+            .condition_expression("attribute_not_exists(PK)")
+            .send()
+            .await
+            .map_err(|e| {
+                if e.as_service_error()
+                    .is_some_and(|se| se.is_conditional_check_failed_exception())
+                {
+                    PortError::Conflict("audit event already exists".to_owned())
+                } else {
+                    unavailable(e)
+                }
+            })?;
+        Ok(())
+    }
+
+    async fn list_recent(&self, organization_id: Uuid, limit: i32) -> PortResult<Vec<AuditEvent>> {
+        self.query_events(None, "PK", format!("ORG#{organization_id}#AUDIT"), limit).await
+    }
+
+    async fn list_by_clause(
+        &self,
+        organization_id: Uuid,
+        clause_ref: u8,
+        limit: i32,
+    ) -> PortResult<Vec<AuditEvent>> {
+        self.query_events(
+            Some(GSI1),
+            "GSI1PK",
+            format!("ORG#{organization_id}#CLAUSE#{clause_ref}"),
+            limit,
+        )
+        .await
+    }
+}
+
+#[async_trait]
+impl TokenStore for DynamoStore {
+    async fn put(&self, token_hash: &str, record: &TokenRecord) -> PortResult<()> {
+        let payload =
+            serde_json::to_string(record).map_err(|e| PortError::Internal(e.to_string()))?;
+        self.client
+            .put_item()
+            .table_name(&self.table)
+            .item("PK", s(format!("TOKEN#{token_hash}")))
+            .item("SK", s("META"))
+            .item("entity", s(record.kind.as_str()))
+            .item("expires_at", AttributeValue::N(record.expires_at.timestamp().to_string()))
+            .item("payload", s(payload))
+            .condition_expression("attribute_not_exists(PK)")
+            .send()
+            .await
+            .map_err(unavailable)?;
+        Ok(())
+    }
+
+    async fn get(&self, token_hash: &str) -> PortResult<Option<TokenRecord>> {
+        let out = self
+            .client
+            .get_item()
+            .table_name(&self.table)
+            .key("PK", s(format!("TOKEN#{token_hash}")))
+            .key("SK", s("META"))
+            .send()
+            .await
+            .map_err(unavailable)?;
+        let Some(item) = out.item() else {
+            return Ok(None);
+        };
+        let record: TokenRecord = parse_payload(item)?;
+        // DynamoDB TTL deletion is lazy; enforce expiry on read.
+        if record.expires_at <= Utc::now() {
+            return Ok(None);
+        }
+        Ok(Some(record))
+    }
+}
+
+#[async_trait]
+impl ReadinessCache for DynamoStore {
+    async fn get(&self, organization_id: Uuid, year: i32) -> PortResult<Option<ReadinessScore>> {
+        let out = self
+            .client
+            .get_item()
+            .table_name(&self.table)
+            .key("PK", s(format!("ORG#{organization_id}#READINESS")))
+            .key("SK", s(format!("CYCLE#{year}")))
+            .send()
+            .await
+            .map_err(unavailable)?;
+        out.item().map(parse_payload).transpose()
+    }
+
+    async fn put(
+        &self,
+        organization_id: Uuid,
+        year: i32,
+        score: &ReadinessScore,
+    ) -> PortResult<()> {
+        let payload =
+            serde_json::to_string(score).map_err(|e| PortError::Internal(e.to_string()))?;
+        self.client
+            .put_item()
+            .table_name(&self.table)
+            .item("PK", s(format!("ORG#{organization_id}#READINESS")))
+            .item("SK", s(format!("CYCLE#{year}")))
+            .item("entity", s("readiness_cache"))
+            .item("payload", s(payload))
+            .send()
+            .await
+            .map_err(unavailable)?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn token_hash_is_stable_sha256_hex() {
+        assert_eq!(
+            hash_token("abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
+}

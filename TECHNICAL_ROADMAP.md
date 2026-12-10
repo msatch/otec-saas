@@ -5,52 +5,42 @@
 
 ---
 
-## 1. Recommended Stack (Solo-Dev, Deterministic, High-Reliability)
+## 1. Stack (AWS Serverless, Solo-Dev, Deterministic)
+
+Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/DATA_MODEL.md`](docs/DATA_MODEL.md), [`docs/CICD_PLAN.md`](docs/CICD_PLAN.md).
 
 | Layer | Choice | Why |
 |---|---|---|
-| **Web App & API** | Next.js (App Router) + TypeScript | Unified app for OTEC workspace, zero-login relator/survey links, and read-only *Sala de Auditoría*. |
-| **UI System** | Tailwind CSS + shadcn/ui | Clean Linear/Vanta-style operational clarity, tables, checklists, and live readiness meters. |
-| **Database & Auth** | Supabase (Postgres + Auth + RLS) | Multi-tenant isolation per `organization_id`, immutable audit timestamps, and consultant multi-org access. |
-| **File Storage** | Supabase Storage (private buckets) | Organized 3-year retention for course dossiers, relator CVs/degrees, SGC procedures, and audit evidence. |
-| **QR & Diplomas / PDFs** | `qrcode` + React-PDF (`@react-pdf/renderer`) or Playwright HTML-to-PDF | Instant branded course diplomas (bulk ZIP), *Informe de Auditoría Interna*, and *Acta de Revisión por la Dirección*. |
-| **Charts & Analytics** | Recharts (or Tremor) | Live NCh 2728 Quality Objectives / KPI trends by month, course, modality, and relator. |
-| **Billing (Chile)** | Flow.cl / Mercado Pago Subscriptions | Native UF-indexed CLP recurring billing (Base 1.5 UF / Pro 3.0 UF). |
-| **Background Jobs** | Supabase Cron / Trigger.dev / Inngest | Expiry alerts (relator evaluations, supplier reviews, 30–60 day CAPA efficacy verification reminders, audit countdown). |
+| **IaC / Cloud** | AWS CDK (TypeScript) + AWS CLI, stages `dev`/`prod`, region `us-east-1` (configurable; `sa-east-1` for Chile latency) | Reproducible, cheap (~$15–20/mo baseline). |
+| **API** | Single Rust Lambda (Axum + `lambda_http`, ARM64, `provided.al2023`, `cargo-lambda`) behind API Gateway HTTP API v2, hexagonal layers | Fast cold starts, low cost, testable domain. |
+| **Relational DB** | RDS PostgreSQL 16 `db.t4g.micro`, Single-AZ, 20 GB gp3, TLS enforced, no NAT; RLS per `organization_id` | Multi-tenant isolation; consultant multi-org access. |
+| **NoSQL** | DynamoDB single table (`PAY_PER_REQUEST`, TTL) | Immutable `audit_events`, magic tokens, readiness cache, rate limits/idempotency. |
+| **File Storage** | Private S3 evidence bucket (versioned, SSE, 3-year retention, presigned URLs) | Course dossiers, relator docs, SGC, audit evidence. |
+| **Web / Edge** | React + TypeScript + Vite + Material UI on S3 + CloudFront (OAC); `/api/*` to API Gateway | Operational shell; visual design defined later. |
+| **Config & Secrets** | SSM Parameter Store (`/otec-aldia/${stage}/...`), `.env` locally (`CONFIG_SOURCE=env`) | Free tier, no Secrets Manager cost. |
+| **QR / PDFs** | Rust crates (`qrcode`, PDF generation in backend) | Diplomas (bulk ZIP), *Informe de Auditoría Interna*, *Acta de Revisión por la Dirección*. |
+| **Charts** | MUI X Charts or Recharts | Live KPIs. |
+| **Billing (Chile)** | Flow.cl / Mercado Pago Subscriptions | UF-indexed CLP billing (Base 1.5 UF / Pro 3.0 UF). |
+| **Background Jobs** | EventBridge Scheduler → same Lambda | Expiry alerts, 30–60 day *Verificación de Eficacia* reminders, audit countdown. |
+| **CI/CD** | GitHub Actions + AWS IAM OIDC | Quality gates; auto `dev`, gated `prod`. |
 
-> **V1 Simplicity Advantage:** No fragile OCR/AI pipeline is needed for V1. Every core value prop—course dossiers, QR surveys that unlock diplomas, relator self-upload, CAPA efficacy loops, and *Modo Auditoría*—is 100% deterministic.
+> **V1 Simplicity Advantage:** No OCR/AI pipeline in V1; every core value prop is deterministic.
 
 ---
 
 ## 2. Core Data Model (Phase 0 Contract)
 
-All agents code against these canonical tables (enforcing `organization_id` RLS + append-only `audit_events` timestamps):
-
-- `organizations`: `id`, `rut`, `legal_name`, `brand_name`, `logo_url`, `director_name`, `director_signature_url`, `modalities` (`presencial` | `sincronico` | `elearning`[]), `certifying_body`, `next_audit_date`, `plan_tier`, `created_at`
-- `memberships`: `id`, `user_id`, `organization_id`, `role` (`owner` | `quality_coordinator` | `admin` | `consultant`)
-- `courses` *(Catalog)*: `id`, `organization_id`, `sence_code`, `title`, `modality`, `hours`, `syllabus_storage_path`, `objectives`, `evaluation_method`, `active`
-- `course_runs` *(Carpeta del Curso — Clause 8)*: `id`, `organization_id`, `course_id`, `client_company`, `otic_name`, `start_date`, `end_date`, `relator_id`, `attendance_storage_path`, `grades_storage_path`, `survey_token`, `unlock_diploma_on_survey`, `status` (`planned` | `running` | `closed`)
-- `participants`: `id`, `course_run_id`, `full_name`, `rut`, `email`, `whatsapp_phone`, `final_grade`, `attendance_pct`, `passed`, `diploma_code`, `survey_completed_at`
-- `relators` *(Clause 7)*: `id`, `organization_id`, `full_name`, `rut`, `email`, `whatsapp_phone`, `specialties`, `upload_token`, `cv_path`, `degrees_path`, `contract_path`, `reuf_path`, `last_evaluated_at`, `status`
-- `suppliers` *(Clause 7)*: `id`, `organization_id`, `name`, `rut`, `category`, `selection_criteria`, `last_evaluated_at`, `last_score`, `next_review_date`
-- `sgc_documents` *(Lista Maestra — Clauses 5, 6, 7)*: `id`, `organization_id`, `code`, `clause_ref`, `title`, `version`, `status` (`draft` | `approved` | `obsolete`), `content_md_or_path`, `approved_by`, `approved_at`
-- `quality_objectives` *(Clauses 6 & 9)*: `id`, `organization_id`, `metric_key`, `title`, `target_value`, `operator` (`gte` | `lte`), `period_year`
-- `survey_responses` *(Clause 9)*: `id`, `course_run_id`, `participant_id`, `respondent_type` (`participant` | `corporate_client`), `scores_json`, `overall_score`, `comment`, `submitted_at`
-- `non_conformities` *(CAPA & Reclamos — Clause 10)*: `id`, `organization_id`, `origin` (`complaint` | `low_survey` | `internal_audit` | `operation`), `course_run_id`, `description`, `root_cause_5_whys`, `action_plan_json`, `owner_name`, `due_date`, `efficacy_check_due_at`, `efficacy_verified_at`, `efficacy_result`, `status` (`open` | `in_progress` | `pending_efficacy` | `closed`)
-- `internal_audits` & `management_reviews` *(Clause 9.2 & 9.3)*: structured clause findings, annual aggregated snapshot JSON, approval date, exported PDF path.
-- `audit_rooms` *(Modo Auditoría)*: `id`, `organization_id`, `share_token`, `pin_hash`, `cycle_year`, `expires_at`, `created_at`
-- `audit_events`: immutable timestamped log (`organization_id`, `actor`, `entity_type`, `entity_id`, `action`, `created_at`) proving continuous chronological activity.
+Canonical schema in [`docs/DATA_MODEL.md`](docs/DATA_MODEL.md). Summary: PostgreSQL tables (`organizations`, `memberships`, `courses`, `course_runs`, `participants`, `relators`, `suppliers`, `evaluations`, `sgc_documents`, `quality_objectives`, `survey_responses`, `complaints`, `non_conformities`, `internal_audits`, `management_reviews`, `audit_rooms`, `nch_clauses`) all scoped by `organization_id` with RLS; DynamoDB holds immutable `audit_events`, zero-login tokens (relator upload, survey, diploma verification, *Sala de Auditoría* + PIN), readiness cache, and rate-limit/idempotency items; S3 keys follow `orgs/{organization_id}/{module}/{entity_id}/{filename}`.
 
 ---
-
 ## 3. Phased Multi-Agent Build Plan
 
 ### Phase 0 — Project Foundation, Schema & NCh 2728 Seed *(Lead / Setup Agent)*
 **Deliverables:**
-- Next.js + TypeScript + Tailwind/shadcn + Supabase project scaffold with `.env.example`.
-- SQL migrations + multi-tenant RLS policies (`organization_id`, including consultant multi-org access) + private storage buckets.
-- Seed data module (`src/lib/nch2728/`): official **NCh 2728:2015 clause map (Clauses 4–10)**, Chilean RUT formatter/validator, UF/CLP helpers, and modality-aware starter SGC document templates (*Presencial / Sincrónico / E-learning*).
-- **Done when:** Migrations and RLS tests pass cleanly and `tsc --noEmit` passes with `strict: true`.
+- Monorepo scaffold: `infra/` (CDK), `backend/` (Rust Lambdalith), `frontend/` (Vite + MUI), `.env.example`, GitHub Actions CI/CD.
+- `sqlx` migrations + multi-tenant RLS policies (including consultant multi-org access), DynamoDB table, private S3 buckets, SSM parameters.
+- Seed/domain module (`backend/src/domain/nch2728/`): official **NCh 2728:2015 clause map (Clauses 4–10)**, Chilean RUT formatter/validator, UF/CLP helpers, and modality-aware starter SGC document templates (*Presencial / Sincrónico / E-learning*).
+- **Done when:** Migrations and RLS tests pass, `cargo clippy -D warnings`, `cdk synth`, and frontend `tsc --noEmit` (strict) pass in CI.
 
 ### Phase 1 — Onboarding, Modality-Smart SGC & *Lista Maestra* *(Agent A — Core SGC)*
 **Scope:** `/onboarding` and `/app/sgc/*`.
