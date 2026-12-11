@@ -69,7 +69,7 @@ where
     .execute(&mut *tx)
     .await
     .map_err(db_err)?;
-    let out = f(&mut *tx).await?;
+    let out = f(&mut tx).await?;
     tx.commit().await.map_err(db_err)?;
     Ok(out)
 }
