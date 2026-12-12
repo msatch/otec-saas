@@ -69,7 +69,7 @@ where
     .execute(&mut *tx)
     .await
     .map_err(db_err)?;
-    let out = f(&mut *tx).await?;
+    let out = f(&mut tx).await?;
     tx.commit().await.map_err(db_err)?;
     Ok(out)
 }
@@ -122,12 +122,17 @@ fn course_from_row(r: &sqlx::postgres::PgRow) -> PortResult<Course> {
         modality: Modality::parse(&modality)
             .ok_or_else(|| PortError::Internal("unknown modality in database".to_owned()))?,
         duration_hours: r.get("duration_hours"),
+        syllabus_key: r.get("syllabus_key"),
+        objectives: r.get("objectives"),
+        evaluation_method: r.get("evaluation_method"),
+        active: r.get("active"),
         created_at: r.get::<DateTime<Utc>, _>("created_at"),
     })
 }
 
-const COURSE_COLS: &str =
-    "id, organization_id, name, sence_code, modality, duration_hours::float8 AS duration_hours, created_at";
+const COURSE_COLS: &str = "id, organization_id, name, sence_code, modality, \
+    duration_hours::float8 AS duration_hours, syllabus_key, objectives, \
+    evaluation_method, active, created_at";
 
 #[async_trait]
 impl CourseRepository for PgRepository {
@@ -154,14 +159,18 @@ impl CourseRepository for PgRepository {
         with_tenant_tx(&self.pool, ctx, move |conn| {
             Box::pin(async move {
                 let row = sqlx::query(&format!(
-                    "INSERT INTO courses (organization_id, name, sence_code, modality, duration_hours) \
-                     VALUES ($1, $2, $3, $4, $5::float8::numeric) RETURNING {COURSE_COLS}"
+                    "INSERT INTO courses \
+                     (organization_id, name, sence_code, modality, duration_hours, syllabus_key, objectives, evaluation_method) \
+                     VALUES ($1, $2, $3, $4, $5::float8::numeric, $6, $7, $8) RETURNING {COURSE_COLS}"
                 ))
                 .bind(org)
                 .bind(&new.name)
                 .bind(&new.sence_code)
                 .bind(new.modality.as_str())
                 .bind(new.duration_hours)
+                .bind(&new.syllabus_key)
+                .bind(&new.objectives)
+                .bind(&new.evaluation_method)
                 .fetch_one(conn)
                 .await
                 .map_err(db_err)?;

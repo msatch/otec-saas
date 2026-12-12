@@ -3,10 +3,21 @@
 use std::time::Duration;
 
 use async_trait::async_trait;
+use chrono::NaiveDate;
 use uuid::Uuid;
 
 use crate::domain::audit::AuditEvent;
-use crate::domain::entities::{Course, NewCourse, Organization, TokenRecord};
+use crate::domain::entities::{
+    AuditRoom, BulkParticipantRow, CompleteOnboardingInput, Course, CourseRun, CreateAuditRoomInput,
+    CreateCapaInput, CreateCourseRunInput, CreateEvaluationInput, CreateInternalAuditInput,
+    CreateRelatorInput, CreateSgcDocumentInput, CreateSupplierInput, Evaluation, InternalAudit,
+    KpiSummary, ListQuery, ManagementReview, NewCourse, NonConformity, Organization,
+    OrganizationProfile, Participant, QualityObjective, Relator, SgcDocument, SubmitComplaintInput,
+    Supplier, TokenRecord, UpdateCapaInput, UpdateCourseInput, UpdateCourseRunInput,
+    UpdateInternalAuditInput, UpdateManagementReviewInput, UpdateOrganizationInput,
+    UpdateParticipantInput, UpdateQualityObjectiveInput, UpdateRelatorInput,
+    UpdateSgcDocumentInput, UpdateSupplierInput,
+};
 use crate::domain::nch2728::ReadinessScore;
 use crate::domain::tenant::TenantContext;
 
@@ -21,6 +32,12 @@ pub enum PortError {
     Validation(String),
     #[error("forbidden")]
     Forbidden,
+    #[error("invalid pin")]
+    InvalidPin,
+    #[error("token expired")]
+    TokenExpired,
+    #[error("rate limited")]
+    RateLimited,
     #[error("dependency unavailable: {0}")]
     Unavailable(String),
     #[error("internal: {0}")]
@@ -53,6 +70,20 @@ pub trait TokenStore: Send + Sync {
     async fn get(&self, token_hash: &str) -> PortResult<Option<TokenRecord>>;
 }
 
+/// Sliding-window rate limiter backed by DynamoDB (`RATELIMIT#<scope>#<key>`).
+#[async_trait]
+pub trait RateLimiter: Send + Sync {
+    /// Increments the counter for `(scope, key)` and returns `Ok(())` if within `max_requests`
+    /// per window, or `Err(PortError::RateLimited)` if exceeded.
+    async fn check_and_increment(
+        &self,
+        scope: &str,
+        key: &str,
+        max_requests: u32,
+        window_minutes: i64,
+    ) -> PortResult<()>;
+}
+
 #[async_trait]
 pub trait EvidenceStorage: Send + Sync {
     async fn presign_put(
@@ -75,11 +106,12 @@ pub trait ReadinessCache: Send + Sync {
     async fn get(&self, organization_id: Uuid, year: i32) -> PortResult<Option<ReadinessScore>>;
     async fn put(&self, organization_id: Uuid, year: i32, score: &ReadinessScore)
         -> PortResult<()>;
+    /// Marks cached readiness stale without requiring `dynamodb:DeleteItem`.
+    async fn invalidate(&self, organization_id: Uuid, year: i32) -> PortResult<()>;
 }
 
 #[async_trait]
 pub trait OrganizationRepository: Send + Sync {
-    /// Organizations visible to the caller under RLS (consultants may see several).
     async fn list_accessible(&self, ctx: &TenantContext) -> PortResult<Vec<Organization>>;
 }
 
@@ -87,4 +119,242 @@ pub trait OrganizationRepository: Send + Sync {
 pub trait CourseRepository: Send + Sync {
     async fn list(&self, ctx: &TenantContext) -> PortResult<Vec<Course>>;
     async fn create(&self, ctx: &TenantContext, new: &NewCourse) -> PortResult<Course>;
+}
+
+/// Module 1: Organization profile, Onboarding & SGC Lista Maestra.
+#[async_trait]
+pub trait SgcRepository: Send + Sync {
+    async fn get_current_organization(&self, ctx: &TenantContext) -> PortResult<OrganizationProfile>;
+    async fn update_organization(
+        &self,
+        ctx: &TenantContext,
+        input: &UpdateOrganizationInput,
+    ) -> PortResult<OrganizationProfile>;
+    async fn complete_onboarding(
+        &self,
+        ctx: &TenantContext,
+        input: &CompleteOnboardingInput,
+    ) -> PortResult<(OrganizationProfile, usize, usize)>;
+    async fn list_documents(
+        &self,
+        ctx: &TenantContext,
+        clause: Option<i16>,
+        status: Option<&str>,
+        latest_only: bool,
+    ) -> PortResult<Vec<SgcDocument>>;
+    async fn create_document(
+        &self,
+        ctx: &TenantContext,
+        input: &CreateSgcDocumentInput,
+    ) -> PortResult<SgcDocument>;
+    async fn update_document(
+        &self,
+        ctx: &TenantContext,
+        doc_id: Uuid,
+        input: &UpdateSgcDocumentInput,
+    ) -> PortResult<SgcDocument>;
+    async fn approve_document(&self, ctx: &TenantContext, doc_id: Uuid) -> PortResult<SgcDocument>;
+    async fn new_document_version(
+        &self,
+        ctx: &TenantContext,
+        doc_id: Uuid,
+        input: &UpdateSgcDocumentInput,
+    ) -> PortResult<SgcDocument>;
+}
+
+/// Module 2: Course Catalog, Carpeta del Curso, Participants & Diplomas.
+#[async_trait]
+pub trait CourseOpsRepository: Send + Sync {
+    async fn update_course(
+        &self,
+        ctx: &TenantContext,
+        course_id: Uuid,
+        input: &UpdateCourseInput,
+    ) -> PortResult<Course>;
+    async fn list_runs(&self, ctx: &TenantContext, query: &ListQuery) -> PortResult<Vec<CourseRun>>;
+    async fn create_run(
+        &self,
+        ctx: &TenantContext,
+        input: &CreateCourseRunInput,
+        survey_token_hash: &str,
+        client_survey_token_hash: &str,
+    ) -> PortResult<CourseRun>;
+    async fn get_run(&self, ctx: &TenantContext, run_id: Uuid) -> PortResult<CourseRun>;
+    async fn update_run(
+        &self,
+        ctx: &TenantContext,
+        run_id: Uuid,
+        input: &UpdateCourseRunInput,
+    ) -> PortResult<CourseRun>;
+    async fn close_run(&self, ctx: &TenantContext, run_id: Uuid) -> PortResult<CourseRun>;
+    async fn list_participants(
+        &self,
+        ctx: &TenantContext,
+        run_id: Uuid,
+    ) -> PortResult<Vec<Participant>>;
+    async fn bulk_insert_participants(
+        &self,
+        ctx: &TenantContext,
+        run_id: Uuid,
+        rows: &[BulkParticipantRow],
+    ) -> PortResult<(usize, usize)>;
+    async fn update_participant(
+        &self,
+        ctx: &TenantContext,
+        run_id: Uuid,
+        participant_id: Uuid,
+        input: &UpdateParticipantInput,
+    ) -> PortResult<Participant>;
+    async fn assign_diploma_code(
+        &self,
+        ctx: &TenantContext,
+        participant_id: Uuid,
+        diploma_code: &str,
+    ) -> PortResult<Participant>;
+}
+
+/// Module 3: Relator Competency Hub & Critical Suppliers.
+#[async_trait]
+pub trait RelatorSupplierRepository: Send + Sync {
+    async fn list_relators(&self, ctx: &TenantContext) -> PortResult<Vec<Relator>>;
+    async fn get_relator(&self, ctx: &TenantContext, relator_id: Uuid) -> PortResult<Relator>;
+    async fn create_relator(
+        &self,
+        ctx: &TenantContext,
+        input: &CreateRelatorInput,
+    ) -> PortResult<Relator>;
+    async fn update_relator(
+        &self,
+        ctx: &TenantContext,
+        relator_id: Uuid,
+        input: &UpdateRelatorInput,
+    ) -> PortResult<Relator>;
+    async fn list_evaluations(
+        &self,
+        ctx: &TenantContext,
+        subject_type: &str,
+        subject_id: Uuid,
+    ) -> PortResult<Vec<Evaluation>>;
+    async fn create_evaluation(
+        &self,
+        ctx: &TenantContext,
+        subject_type: &str,
+        subject_id: Uuid,
+        input: &CreateEvaluationInput,
+    ) -> PortResult<Evaluation>;
+    async fn list_suppliers(&self, ctx: &TenantContext) -> PortResult<Vec<Supplier>>;
+    async fn create_supplier(
+        &self,
+        ctx: &TenantContext,
+        input: &CreateSupplierInput,
+    ) -> PortResult<Supplier>;
+    async fn update_supplier(
+        &self,
+        ctx: &TenantContext,
+        supplier_id: Uuid,
+        input: &UpdateSupplierInput,
+    ) -> PortResult<Supplier>;
+}
+
+pub struct RecordSurveyInput<'a> {
+    pub organization_id: Uuid,
+    pub course_run_id: Uuid,
+    pub respondent_type: &'a str,
+    pub overall_score: i16,
+    pub relator_score: Option<i16>,
+    pub scores_json: &'a serde_json::Value,
+    pub comment: Option<&'a str>,
+}
+
+/// Module 4: Surveys, Public Complaints & Quality KPIs.
+#[async_trait]
+pub trait SurveyKpiRepository: Send + Sync {
+    async fn record_survey_response(&self, input: &RecordSurveyInput<'_>) -> PortResult<Uuid>;
+    async fn record_public_complaint(
+        &self,
+        org_slug: &str,
+        input: &SubmitComplaintInput,
+        due_on: NaiveDate,
+    ) -> PortResult<(Uuid, Uuid)>;
+    async fn kpi_summary(&self, ctx: &TenantContext, year: i16) -> PortResult<KpiSummary>;
+    async fn list_objectives(
+        &self,
+        ctx: &TenantContext,
+        year: i16,
+    ) -> PortResult<Vec<QualityObjective>>;
+    async fn update_objective(
+        &self,
+        ctx: &TenantContext,
+        objective_id: Uuid,
+        input: &UpdateQualityObjectiveInput,
+    ) -> PortResult<QualityObjective>;
+}
+
+/// Module 5: CAPA, Internal Audits, Management Reviews & Audit Rooms.
+#[async_trait]
+pub trait CapaAuditRepository: Send + Sync {
+    async fn list_capas(
+        &self,
+        ctx: &TenantContext,
+        query: &ListQuery,
+    ) -> PortResult<Vec<NonConformity>>;
+    async fn create_capa(
+        &self,
+        ctx: &TenantContext,
+        input: &CreateCapaInput,
+    ) -> PortResult<NonConformity>;
+    async fn update_capa(
+        &self,
+        ctx: &TenantContext,
+        capa_id: Uuid,
+        input: &UpdateCapaInput,
+    ) -> PortResult<NonConformity>;
+    async fn verify_capa_efficacy(
+        &self,
+        ctx: &TenantContext,
+        capa_id: Uuid,
+        efficacy_result: &str,
+    ) -> PortResult<NonConformity>;
+    async fn list_internal_audits(&self, ctx: &TenantContext) -> PortResult<Vec<InternalAudit>>;
+    async fn create_internal_audit(
+        &self,
+        ctx: &TenantContext,
+        input: &CreateInternalAuditInput,
+    ) -> PortResult<InternalAudit>;
+    async fn update_internal_audit(
+        &self,
+        ctx: &TenantContext,
+        audit_id: Uuid,
+        input: &UpdateInternalAuditInput,
+    ) -> PortResult<InternalAudit>;
+    async fn list_management_reviews(
+        &self,
+        ctx: &TenantContext,
+    ) -> PortResult<Vec<ManagementReview>>;
+    async fn upsert_management_review(
+        &self,
+        ctx: &TenantContext,
+        year: i16,
+        inputs: &serde_json::Value,
+    ) -> PortResult<ManagementReview>;
+    async fn update_management_review(
+        &self,
+        ctx: &TenantContext,
+        review_id: Uuid,
+        input: &UpdateManagementReviewInput,
+    ) -> PortResult<ManagementReview>;
+    async fn approve_management_review(
+        &self,
+        ctx: &TenantContext,
+        review_id: Uuid,
+    ) -> PortResult<ManagementReview>;
+    async fn list_audit_rooms(&self, ctx: &TenantContext) -> PortResult<Vec<AuditRoom>>;
+    async fn create_audit_room(
+        &self,
+        ctx: &TenantContext,
+        input: &CreateAuditRoomInput,
+        token_hash: &str,
+        pin_hash: &str,
+    ) -> PortResult<AuditRoom>;
+    async fn revoke_audit_room(&self, ctx: &TenantContext, room_id: Uuid) -> PortResult<()>;
 }

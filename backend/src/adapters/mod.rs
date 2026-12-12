@@ -1,4 +1,10 @@
 pub mod dynamodb;
+pub mod pg_audit_room;
+pub mod pg_capa;
+pub mod pg_courses;
+pub mod pg_relators;
+pub mod pg_sgc;
+pub mod pg_surveys;
 pub mod postgres;
 pub mod s3;
 pub mod ssm;

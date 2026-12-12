@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   AppBar,
   Box,
+  Divider,
   Drawer,
   IconButton,
   List,
@@ -17,45 +18,75 @@ import MenuIcon from '@mui/icons-material/Menu';
 import HomeIcon from '@mui/icons-material/Home';
 import SchoolIcon from '@mui/icons-material/School';
 import PersonIcon from '@mui/icons-material/Person';
+import BusinessIcon from '@mui/icons-material/Business';
 import PollIcon from '@mui/icons-material/Poll';
+import BarChartIcon from '@mui/icons-material/BarChart';
+import DescriptionIcon from '@mui/icons-material/Description';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import FactCheckIcon from '@mui/icons-material/FactCheck';
+import SettingsIcon from '@mui/icons-material/Settings';
 import { NavLink, Outlet } from 'react-router-dom';
 import type { ReactElement } from 'react';
 
-const DRAWER_WIDTH = 240;
+const DRAWER_WIDTH = 248;
 
-const NAV: Array<{ label: string; to: string; icon: ReactElement; end?: boolean }> = [
+interface NavItem {
+  label: string;
+  to: string;
+  icon: ReactElement;
+  end?: boolean;
+}
+
+const PRIMARY_NAV: NavItem[] = [
   { label: 'Inicio', to: '/', icon: <HomeIcon />, end: true },
   { label: 'Cursos', to: '/cursos', icon: <SchoolIcon /> },
   { label: 'Relatores', to: '/relatores', icon: <PersonIcon /> },
+  { label: 'Proveedores', to: '/proveedores', icon: <BusinessIcon /> },
   { label: 'Encuestas', to: '/encuestas', icon: <PollIcon /> },
+  { label: 'Indicadores', to: '/indicadores', icon: <BarChartIcon /> },
+  { label: 'SGC / Lista Maestra', to: '/sgc', icon: <DescriptionIcon /> },
   { label: 'Mejora', to: '/mejora', icon: <TrendingUpIcon /> },
-  { label: 'Modo Auditoría', to: '/modo-auditoria', icon: <FactCheckIcon /> },
+  { label: 'Modo Auditoría', to: '/auditoria', icon: <FactCheckIcon /> },
+];
+
+const CONFIG_NAV: NavItem[] = [
+  { label: 'Onboarding', to: '/onboarding', icon: <SettingsIcon /> },
 ];
 
 export function AppShell() {
   const [open, setOpen] = useState(false);
+
+  const renderNavList = (items: NavItem[]) => (
+    <List>
+      {items.map((item) => (
+        <ListItemButton
+          key={item.to}
+          component={NavLink}
+          to={item.to}
+          end={item.end}
+          onClick={() => setOpen(false)}
+          sx={{
+            '&.active': {
+              bgcolor: 'action.selected',
+              fontWeight: 600,
+            },
+          }}
+        >
+          <ListItemIcon>{item.icon}</ListItemIcon>
+          <ListItemText primary={item.label} />
+        </ListItemButton>
+      ))}
+    </List>
+  );
 
   const drawer = (
     <Box>
       <Toolbar>
         <Typography variant="h6">OTEC Al Día</Typography>
       </Toolbar>
-      <List>
-        {NAV.map((item) => (
-          <ListItemButton
-            key={item.to}
-            component={NavLink}
-            to={item.to}
-            end={item.end}
-            onClick={() => setOpen(false)}
-          >
-            <ListItemIcon>{item.icon}</ListItemIcon>
-            <ListItemText primary={item.label} />
-          </ListItemButton>
-        ))}
-      </List>
+      {renderNavList(PRIMARY_NAV)}
+      <Divider />
+      {renderNavList(CONFIG_NAV)}
     </Box>
   );
 

@@ -1,38 +1,62 @@
-import { Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { AppShell } from '@/layouts/AppShell';
 import { PublicShell } from '@/layouts/PublicShell';
-import {
-  AuditRoomPage,
-  CapaSgcPage,
-  ComplaintsPage,
-  CoursesPage,
-  DashboardPage,
-  PublicAuditRoomPage,
-  PublicSurveyPage,
-  RelatorUploadPage,
-  RelatorsPage,
-  SurveysPage,
-  VerifyDiplomaPage,
-} from '@/features/modules';
+import { DashboardPage } from '@/features/dashboard/DashboardPage';
+import { OnboardingPage } from '@/features/onboarding-sgc/OnboardingPage';
+import { SgcListPage } from '@/features/onboarding-sgc/SgcListPage';
+import { CoursesPage } from '@/features/courses/CoursesPage';
+import { CourseRunDetailPage } from '@/features/courses/CourseRunDetailPage';
+import { RelatorsPage } from '@/features/relators/RelatorsPage';
+import { SuppliersPage } from '@/features/relators/SuppliersPage';
+import { SurveysPage } from '@/features/surveys/SurveysPage';
+import { KpisPage } from '@/features/surveys/KpisPage';
+import { MejoraPage } from '@/features/capa/MejoraPage';
+import { ModoAuditoriaPage } from '@/features/audit-room/ModoAuditoriaPage';
+import { RelatorUploadPage } from '@/pages/public/RelatorUploadPage';
+import { SurveyPage } from '@/pages/public/SurveyPage';
+import { ComplaintsPage } from '@/pages/public/ComplaintsPage';
+import { AuditRoomPage } from '@/pages/public/AuditRoomPage';
+import { VerifyDiplomaPage } from '@/pages/public/VerifyDiplomaPage';
+
+function LegacyCourseRunRedirect() {
+  const { runId } = useParams();
+  return <Navigate to={runId ? `/cursos/${runId}` : '/cursos'} replace />;
+}
 
 export function AppRoutes() {
   return (
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<DashboardPage />} />
+        <Route path="onboarding" element={<OnboardingPage />} />
+        <Route path="sgc" element={<SgcListPage />} />
         <Route path="cursos" element={<CoursesPage />} />
+        <Route path="cursos/:runId" element={<CourseRunDetailPage />} />
         <Route path="relatores" element={<RelatorsPage />} />
+        <Route path="proveedores" element={<SuppliersPage />} />
         <Route path="encuestas" element={<SurveysPage />} />
-        <Route path="mejora" element={<CapaSgcPage />} />
-        <Route path="modo-auditoria" element={<AuditRoomPage />} />
+        <Route path="indicadores" element={<KpisPage />} />
+        <Route path="mejora" element={<MejoraPage />} />
+        <Route path="auditoria" element={<ModoAuditoriaPage />} />
+        {/* Legacy / spec /app/* aliases */}
+        <Route path="app/sgc" element={<Navigate to="/sgc" replace />} />
+        <Route path="app/cursos" element={<Navigate to="/cursos" replace />} />
+        <Route path="app/cursos/:runId" element={<LegacyCourseRunRedirect />} />
+        <Route path="app/relatores" element={<Navigate to="/relatores" replace />} />
+        <Route path="app/proveedores" element={<Navigate to="/proveedores" replace />} />
+        <Route path="app/encuestas" element={<Navigate to="/encuestas" replace />} />
+        <Route path="app/indicadores" element={<Navigate to="/indicadores" replace />} />
+        <Route path="app/mejora" element={<Navigate to="/mejora" replace />} />
+        <Route path="app/auditoria" element={<Navigate to="/auditoria" replace />} />
+        <Route path="modo-auditoria" element={<Navigate to="/auditoria" replace />} />
       </Route>
       <Route element={<PublicShell />}>
         <Route path="relator-upload/:uploadToken" element={<RelatorUploadPage />} />
-        <Route path="encuesta/:surveyToken" element={<PublicSurveyPage />} />
+        <Route path="encuesta/:surveyToken" element={<SurveyPage />} />
         <Route path="reclamos/:orgSlug" element={<ComplaintsPage />} />
-        <Route path="sala-auditoria/:shareToken" element={<PublicAuditRoomPage />} />
+        <Route path="sala-auditoria/:shareToken" element={<AuditRoomPage />} />
         <Route path="verificar/:diplomaCode" element={<VerifyDiplomaPage />} />
-        <Route path="*" element={<DashboardPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
   );

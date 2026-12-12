@@ -1,11 +1,12 @@
 //! Single-table adapter for `otec-aldia-${stage}-core`.
 //!
 //! - audit events: `PK=ORG#<org>#AUDIT`, `SK=TS#<iso>#<ulid>`, `GSI1PK=ORG#<org>#CLAUSE#<n>`
-//! - tokens: `PK=TOKEN#<sha256>`, `SK=META`, TTL attribute `expires_at` (epoch seconds)
-//! - readiness cache: `PK=ORG#<org>#READINESS`, `SK=CYCLE#<year>`
+//! - tokens: `PK=TOKEN#<sha256>`, `SK=META`, optional TTL attribute `expires_at` (epoch seconds)
+//! - readiness cache: `PK=ORG#<org>#READINESS`, `SK=CYCLE#<year>` (invalidated via stale marker)
+//! - rate limits: `PK=RATELIMIT#<scope>#<key>`, `SK=WIN#<epoch_minute>`, TTL `expires_at`
 
 use async_trait::async_trait;
-use aws_sdk_dynamodb::types::AttributeValue;
+use aws_sdk_dynamodb::types::{AttributeValue, ReturnValue};
 use aws_sdk_dynamodb::Client;
 use chrono::Utc;
 use sha2::{Digest, Sha256};
@@ -14,7 +15,9 @@ use uuid::Uuid;
 use crate::domain::audit::AuditEvent;
 use crate::domain::entities::TokenRecord;
 use crate::domain::nch2728::{is_valid_clause_ref, ReadinessScore};
-use crate::ports::{AuditEventStore, PortError, PortResult, ReadinessCache, TokenStore};
+use crate::ports::{
+    AuditEventStore, PortError, PortResult, RateLimiter, ReadinessCache, TokenStore,
+};
 
 pub const GSI1: &str = "GSI1";
 
@@ -54,10 +57,7 @@ impl DynamoStore {
             q = q.index_name(i);
         }
         let out = q.send().await.map_err(unavailable)?;
-        out.items()
-            .iter()
-            .map(parse_payload::<AuditEvent>)
-            .collect()
+        out.items().iter().map(parse_payload::<AuditEvent>).collect()
     }
 }
 
@@ -138,21 +138,19 @@ impl TokenStore for DynamoStore {
     async fn put(&self, token_hash: &str, record: &TokenRecord) -> PortResult<()> {
         let payload =
             serde_json::to_string(record).map_err(|e| PortError::Internal(e.to_string()))?;
-        self.client
+        let mut req = self
+            .client
             .put_item()
             .table_name(&self.table)
             .item("PK", s(format!("TOKEN#{token_hash}")))
             .item("SK", s("META"))
             .item("entity", s(record.kind.as_str()))
-            .item(
-                "expires_at",
-                AttributeValue::N(record.expires_at.timestamp().to_string()),
-            )
             .item("payload", s(payload))
-            .condition_expression("attribute_not_exists(PK)")
-            .send()
-            .await
-            .map_err(unavailable)?;
+            .condition_expression("attribute_not_exists(PK)");
+        if let Some(exp) = record.expires_at {
+            req = req.item("expires_at", AttributeValue::N(exp.timestamp().to_string()));
+        }
+        req.send().await.map_err(unavailable)?;
         Ok(())
     }
 
@@ -170,11 +168,57 @@ impl TokenStore for DynamoStore {
             return Ok(None);
         };
         let record: TokenRecord = parse_payload(item)?;
-        // DynamoDB TTL deletion is lazy; enforce expiry on read.
-        if record.expires_at <= Utc::now() {
-            return Ok(None);
+        // DynamoDB TTL deletion is lazy; enforce expiry on read when set.
+        if let Some(exp) = record.expires_at {
+            if exp <= Utc::now() {
+                return Ok(None);
+            }
         }
         Ok(Some(record))
+    }
+}
+
+#[async_trait]
+impl RateLimiter for DynamoStore {
+    async fn check_and_increment(
+        &self,
+        scope: &str,
+        key: &str,
+        max_requests: u32,
+        window_minutes: i64,
+    ) -> PortResult<()> {
+        let now_secs = Utc::now().timestamp();
+        let window_secs = window_minutes.max(1) * 60;
+        let bucket = now_secs / window_secs;
+        let ttl = (bucket + 1) * window_secs + 60;
+
+        let out = self
+            .client
+            .update_item()
+            .table_name(&self.table)
+            .key("PK", s(format!("RATELIMIT#{scope}#{key}")))
+            .key("SK", s(format!("WIN#{bucket}")))
+            .update_expression("ADD #c :one SET #exp = if_not_exists(#exp, :ttl)")
+            .expression_attribute_names("#c", "count")
+            .expression_attribute_names("#exp", "expires_at")
+            .expression_attribute_values(":one", AttributeValue::N("1".to_owned()))
+            .expression_attribute_values(":ttl", AttributeValue::N(ttl.to_string()))
+            .return_values(ReturnValue::UpdatedNew)
+            .send()
+            .await
+            .map_err(unavailable)?;
+
+        let count: u32 = out
+            .attributes()
+            .and_then(|m| m.get("count"))
+            .and_then(|v| v.as_n().ok())
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(1);
+
+        if count > max_requests {
+            return Err(PortError::RateLimited);
+        }
+        Ok(())
     }
 }
 
@@ -190,7 +234,27 @@ impl ReadinessCache for DynamoStore {
             .send()
             .await
             .map_err(unavailable)?;
-        out.item().map(parse_payload).transpose()
+        let Some(item) = out.item() else {
+            return Ok(None);
+        };
+        if item
+            .get("invalidated")
+            .and_then(|v| v.as_bool().ok())
+            .copied()
+            .unwrap_or(false)
+        {
+            return Ok(None);
+        }
+        if let Some(exp) = item
+            .get("expires_at")
+            .and_then(|v| v.as_n().ok())
+            .and_then(|n| n.parse::<i64>().ok())
+        {
+            if exp <= Utc::now().timestamp() {
+                return Ok(None);
+            }
+        }
+        parse_payload(item).map(Some)
     }
 
     async fn put(
@@ -201,13 +265,32 @@ impl ReadinessCache for DynamoStore {
     ) -> PortResult<()> {
         let payload =
             serde_json::to_string(score).map_err(|e| PortError::Internal(e.to_string()))?;
+        let ttl = Utc::now().timestamp() + 300;
         self.client
             .put_item()
             .table_name(&self.table)
             .item("PK", s(format!("ORG#{organization_id}#READINESS")))
             .item("SK", s(format!("CYCLE#{year}")))
             .item("entity", s("readiness_cache"))
+            .item("invalidated", AttributeValue::Bool(false))
+            .item("expires_at", AttributeValue::N(ttl.to_string()))
             .item("payload", s(payload))
+            .send()
+            .await
+            .map_err(unavailable)?;
+        Ok(())
+    }
+
+    async fn invalidate(&self, organization_id: Uuid, year: i32) -> PortResult<()> {
+        // Never use DeleteItem (Lambda IAM is intentionally append/write-only).
+        self.client
+            .put_item()
+            .table_name(&self.table)
+            .item("PK", s(format!("ORG#{organization_id}#READINESS")))
+            .item("SK", s(format!("CYCLE#{year}")))
+            .item("entity", s("readiness_cache"))
+            .item("invalidated", AttributeValue::Bool(true))
+            .item("expires_at", AttributeValue::N("0".to_owned()))
             .send()
             .await
             .map_err(unavailable)?;

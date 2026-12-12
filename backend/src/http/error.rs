@@ -3,7 +3,7 @@ use axum::http::{header, HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use serde_json::json;
+use serde_json::{json, Value};
 
 use crate::ports::PortError;
 
@@ -15,12 +15,20 @@ pub enum ApiError {
     Unauthorized,
     #[error("forbidden")]
     Forbidden,
+    #[error("invalid pin")]
+    InvalidPin,
     #[error("not found")]
     NotFound,
     #[error("conflict")]
     Conflict(String),
+    #[error("token expired")]
+    TokenExpired,
     #[error("validation")]
     Validation(String),
+    #[error("validation with details")]
+    ValidationDetails { message: String, details: Value },
+    #[error("rate limited")]
+    RateLimited,
     #[error("not implemented")]
     NotImplemented,
     #[error("unavailable")]
@@ -34,47 +42,79 @@ pub enum ApiError {
 struct ErrorInfo {
     code: &'static str,
     message: String,
+    details: Option<Value>,
 }
 
 impl ApiError {
-    fn parts(&self) -> (StatusCode, &'static str, String) {
+    fn parts(&self) -> (StatusCode, &'static str, String, Option<Value>) {
         match self {
-            Self::BadRequest(m) => (StatusCode::BAD_REQUEST, "bad_request", m.clone()),
+            Self::BadRequest(m) => (StatusCode::BAD_REQUEST, "VALIDATION_ERROR", m.clone(), None),
             Self::Unauthorized => (
                 StatusCode::UNAUTHORIZED,
-                "unauthorized",
+                "UNAUTHORIZED",
                 "Autenticación requerida".to_owned(),
+                None,
             ),
             Self::Forbidden => (
                 StatusCode::FORBIDDEN,
-                "forbidden",
+                "FORBIDDEN",
                 "No tienes permisos para esta acción".to_owned(),
+                None,
+            ),
+            Self::InvalidPin => (
+                StatusCode::FORBIDDEN,
+                "INVALID_PIN",
+                "PIN incorrecto para la Sala de Auditoría".to_owned(),
+                None,
             ),
             Self::NotFound => (
                 StatusCode::NOT_FOUND,
-                "not_found",
+                "NOT_FOUND",
                 "Recurso no encontrado".to_owned(),
+                None,
             ),
-            Self::Conflict(m) => (StatusCode::CONFLICT, "conflict", m.clone()),
+            Self::Conflict(m) => (StatusCode::CONFLICT, "CONFLICT", m.clone(), None),
+            Self::TokenExpired => (
+                StatusCode::GONE,
+                "TOKEN_EXPIRED",
+                "El enlace ha expirado o fue revocado".to_owned(),
+                None,
+            ),
             Self::Validation(m) => (
                 StatusCode::UNPROCESSABLE_ENTITY,
-                "validation_error",
+                "VALIDATION_ERROR",
                 format!("Dato inválido: {m}"),
+                None,
+            ),
+            Self::ValidationDetails { message, details } => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "VALIDATION_ERROR",
+                message.clone(),
+                Some(details.clone()),
+            ),
+            Self::RateLimited => (
+                StatusCode::TOO_MANY_REQUESTS,
+                "RATE_LIMITED",
+                "Demasiados intentos. Intenta nuevamente en unos minutos.".to_owned(),
+                None,
             ),
             Self::NotImplemented => (
                 StatusCode::NOT_IMPLEMENTED,
-                "not_implemented",
+                "NOT_IMPLEMENTED",
                 "Funcionalidad aún no disponible".to_owned(),
+                None,
             ),
             Self::Unavailable => (
                 StatusCode::SERVICE_UNAVAILABLE,
-                "service_unavailable",
+                "SERVICE_UNAVAILABLE",
                 "Servicio temporalmente no disponible".to_owned(),
+                None,
             ),
             Self::Internal => (
                 StatusCode::INTERNAL_SERVER_ERROR,
-                "internal_error",
+                "INTERNAL_ERROR",
                 "Error interno".to_owned(),
+                None,
             ),
         }
     }
@@ -85,6 +125,9 @@ impl From<PortError> for ApiError {
         match e {
             PortError::NotFound => Self::NotFound,
             PortError::Forbidden => Self::Forbidden,
+            PortError::InvalidPin => Self::InvalidPin,
+            PortError::TokenExpired => Self::TokenExpired,
+            PortError::RateLimited => Self::RateLimited,
             PortError::Conflict(m) => Self::Conflict(m),
             PortError::Validation(m) => Self::Validation(m),
             PortError::Unavailable(detail) => {
@@ -99,15 +142,27 @@ impl From<PortError> for ApiError {
     }
 }
 
-fn body(code: &str, message: &str, request_id: Option<&str>) -> serde_json::Value {
-    json!({ "error": { "code": code, "message": message, "request_id": request_id } })
+fn body(code: &str, message: &str, request_id: Option<&str>, details: Option<&Value>) -> Value {
+    let mut err = json!({
+        "code": code,
+        "message": message,
+        "request_id": request_id,
+    });
+    if let Some(d) = details {
+        err["details"] = d.clone();
+    }
+    json!({ "error": err })
 }
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        let (status, code, message) = self.parts();
-        let mut res = (status, Json(body(code, &message, None))).into_response();
-        res.extensions_mut().insert(ErrorInfo { code, message });
+        let (status, code, message, details) = self.parts();
+        let mut res = (status, Json(body(code, &message, None, details.as_ref()))).into_response();
+        res.extensions_mut().insert(ErrorInfo {
+            code,
+            message,
+            details,
+        });
         res
     }
 }
@@ -129,7 +184,13 @@ pub async fn inject_request_id(req: Request, next: Next) -> Response {
         HeaderValue::from_static("application/json"),
     );
     parts.headers.remove(header::CONTENT_LENGTH);
-    let payload = body(info.code, &info.message, request_id.as_deref()).to_string();
+    let payload = body(
+        info.code,
+        &info.message,
+        request_id.as_deref(),
+        info.details.as_ref(),
+    )
+    .to_string();
     Response::from_parts(parts, axum::body::Body::from(payload))
 }
 
@@ -140,18 +201,21 @@ mod tests {
     #[test]
     fn maps_status_codes_without_leaking_internals() {
         let e: ApiError = PortError::Internal("relation \"courses\" does not exist".into()).into();
-        let (status, _, msg) = e.parts();
+        let (status, code, msg, _) = e.parts();
         assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(code, "INTERNAL_ERROR");
         assert!(!msg.contains("relation"));
-        let e: ApiError = PortError::Unavailable("aws secret".into()).into();
-        assert_eq!(e.parts().0, StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(
-            ApiError::from(PortError::Forbidden).parts().0,
-            StatusCode::FORBIDDEN
+            ApiError::from(PortError::RateLimited).parts().0,
+            StatusCode::TOO_MANY_REQUESTS
         );
         assert_eq!(
-            ApiError::from(PortError::NotFound).parts().0,
-            StatusCode::NOT_FOUND
+            ApiError::from(PortError::TokenExpired).parts().0,
+            StatusCode::GONE
+        );
+        assert_eq!(
+            ApiError::from(PortError::InvalidPin).parts().0,
+            StatusCode::FORBIDDEN
         );
     }
 }

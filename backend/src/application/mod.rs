@@ -1,5 +1,12 @@
 //! Application services: orchestration over ports (`Arc<dyn Port>` injection).
 
+pub mod audit_room;
+pub mod capa;
+pub mod courses;
+pub mod relators;
+pub mod sgc;
+pub mod surveys;
+
 use std::sync::Arc;
 use std::time::Duration;
 

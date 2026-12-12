@@ -1,6 +1,13 @@
+pub mod audit_room;
+pub mod capa;
+pub mod courses;
+pub mod relators;
+pub mod sgc;
+pub mod surveys;
+
 use std::sync::Arc;
 
-use axum::extract::{Path, State};
+use axum::extract::State;
 use axum::http::{header, HeaderName, HeaderValue, Method, StatusCode};
 use axum::middleware::from_fn;
 use axum::routing::{get, post};
@@ -14,7 +21,6 @@ use tower_http::trace::TraceLayer;
 use super::error::{inject_request_id, ApiError};
 use super::middleware::Tenant;
 use crate::app::AppState;
-use crate::domain::entities::NewCourse;
 use crate::domain::nch2728::CLAUSES;
 
 type Shared = State<Arc<AppState>>;
@@ -37,19 +43,6 @@ async fn organizations(State(s): Shared, Tenant(ctx): Tenant) -> Result<Json<Val
     Ok(Json(json!({ "data": s.organizations.list(&ctx).await? })))
 }
 
-async fn list_courses(State(s): Shared, Tenant(ctx): Tenant) -> Result<Json<Value>, ApiError> {
-    Ok(Json(json!({ "data": s.courses.list(&ctx).await? })))
-}
-
-async fn create_course(
-    State(s): Shared,
-    Tenant(ctx): Tenant,
-    Json(new): Json<NewCourse>,
-) -> Result<(StatusCode, Json<Value>), ApiError> {
-    let course = s.courses.create(&ctx, new).await?;
-    Ok((StatusCode::CREATED, Json(json!({ "data": course }))))
-}
-
 #[derive(Deserialize)]
 struct PresignRequest {
     filename: String,
@@ -68,25 +61,8 @@ async fn presign(
     Ok(Json(json!({ "data": out })))
 }
 
-async fn audit_room(State(s): Shared, Tenant(ctx): Tenant) -> Result<Json<Value>, ApiError> {
-    let events = s.audit.recent(&ctx, 50).await?;
-    let readiness = s.readiness.current(&ctx).await?;
-    Ok(Json(
-        json!({ "data": { "events": events, "readiness": readiness } }),
-    ))
-}
-
-/// Authenticated module route not built yet.
-async fn stub_private(_t: Tenant) -> ApiError {
-    ApiError::NotImplemented
-}
-
 async fn not_found() -> ApiError {
     ApiError::NotFound
-}
-
-async fn stub_public_param(Path(_p): Path<String>) -> ApiError {
-    ApiError::NotImplemented
 }
 
 fn cors(origins: &[String]) -> CorsLayer {
@@ -114,29 +90,13 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/health", get(health))
         .route("/api/v1/nch2728/clauses", get(clauses))
         .route("/api/v1/organizations", get(organizations))
-        .route("/api/v1/courses", get(list_courses).post(create_course))
-        .route("/api/v1/course-runs", get(stub_private).post(stub_private))
-        .route("/api/v1/relators", get(stub_private).post(stub_private))
-        .route("/api/v1/suppliers", get(stub_private).post(stub_private))
-        .route(
-            "/api/v1/sgc/documents",
-            get(stub_private).post(stub_private),
-        )
-        .route("/api/v1/surveys", get(stub_private).post(stub_private))
-        .route("/api/v1/capa", get(stub_private).post(stub_private))
-        .route("/api/v1/audit-room", get(audit_room))
         .route("/api/v1/evidence/presign", post(presign))
-        .route(
-            "/api/public/relator-upload/{token}",
-            get(stub_public_param).post(stub_public_param),
-        )
-        .route(
-            "/api/public/surveys/{token}",
-            get(stub_public_param).post(stub_public_param),
-        )
-        .route("/api/public/complaints/{org_slug}", post(stub_public_param))
-        .route("/api/public/audit-room/{token}", get(stub_public_param))
-        .route("/api/public/verify/{diploma_code}", get(stub_public_param))
+        .merge(sgc::router())
+        .merge(courses::router())
+        .merge(relators::router())
+        .merge(surveys::router())
+        .merge(capa::router())
+        .merge(audit_room::router())
         .fallback(not_found)
         .with_state(state)
         .layer(from_fn(inject_request_id))
