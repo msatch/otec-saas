@@ -87,15 +87,19 @@ async function ensureAppRole(client, appRole) {
 
   await client.query('BEGIN');
   try {
+    // Omit NOSUPERUSER/NOREPLICATION/NOBYPASSRLS in DDL because AWS RDS `rds_superuser`
+    // (`otec_admin`) lacks true SUPERUSER and rejects altering those attributes on existing roles.
+    // PostgreSQL defaults new roles to NOSUPERUSER NOREPLICATION NOBYPASSRLS, and the post-check
+    // below strictly verifies `rolsuper = false` and `rolbypassrls = false`.
     const existing = await client.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [appRole.user]);
     if (existing.rowCount === 0) {
       await client.query(
-        `CREATE ROLE ${roleIdent} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD ${pwLit}`,
+        `CREATE ROLE ${roleIdent} LOGIN NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD ${pwLit}`,
       );
       console.log(`created NOBYPASSRLS runtime role: ${appRole.user}`);
     } else {
       await client.query(
-        `ALTER ROLE ${roleIdent} WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD ${pwLit}`,
+        `ALTER ROLE ${roleIdent} WITH LOGIN NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD ${pwLit}`,
       );
       console.log(`verified/updated NOBYPASSRLS runtime role: ${appRole.user}`);
     }

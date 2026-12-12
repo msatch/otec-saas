@@ -1,6 +1,7 @@
 # AGENTS.md — OTEC Al Día (NCh 2728 Workspace)
 
 ## Context Pointers
+- [`HANDOFF.md`](HANDOFF.md) — Read first at the start of a new session for current deployment/CI status, completed work inventory, and immediate next steps.
 - [`FOUNDATION.md`](FOUNDATION.md) — Read when deciding product scope, NCh 2728:2015 domain workflows, user roles, UI tone, pricing, or V1 boundaries.
 - [`TECHNICAL_ROADMAP.md`](TECHNICAL_ROADMAP.md) — Read when choosing stack, modifying database schema, defining module contracts, or picking up a build phase.
 

@@ -1,7 +1,8 @@
 # OTEC Al Día (NCh 2728 Workspace) — Technical Roadmap & Agent Workstreams
 
 > **Companion to:** [`FOUNDATION.md`](FOUNDATION.md) (source of truth for product scope, UX, and non-goals).  
-> **Goal:** Rock-solid, deterministic B2B workflow architecture split into strict module contracts so multiple coding agents can build phases in parallel with minimal risk.
+> **Goal:** Rock-solid, deterministic B2B workflow architecture split into strict module contracts so multiple coding agents can build phases in parallel with minimal risk.  
+> **Implementation Status:** Phases 0–6 and V1 P0/P1 hardening are implemented on `main` and deployed to `otec-aldia-prod` (`us-west-2`); see [`HANDOFF.md`](HANDOFF.md) for current status and next steps.
 
 ---
 
