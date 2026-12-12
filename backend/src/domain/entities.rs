@@ -808,6 +808,10 @@ pub struct SubscriptionRecord {
     pub plan: String,
     pub plan_status: String,
     pub billing_provider: Option<String>,
+    pub billing_rut: Option<String>,
+    pub billing_legal_name: Option<String>,
+    pub billing_giro: Option<String>,
+    pub billing_email: Option<String>,
     pub trial_starts_at: DateTime<Utc>,
     pub trial_ends_at: DateTime<Utc>,
     pub current_period_start: Option<DateTime<Utc>>,
@@ -853,6 +857,22 @@ pub struct BillingEventRecord {
     pub received_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BillingInvoiceDetails {
+    pub billing_rut: Option<String>,
+    pub billing_legal_name: Option<String>,
+    pub billing_giro: Option<String>,
+    pub billing_email: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct UpdateBillingInvoiceInput {
+    pub billing_rut: String,
+    pub billing_legal_name: String,
+    pub billing_giro: Option<String>,
+    pub billing_email: String,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct SubscriptionOverview {
     pub organization_id: Uuid,
@@ -863,6 +883,7 @@ pub struct SubscriptionOverview {
     pub uf_clp_rate: i32,
     pub estimated_clp: i32,
     pub billing_provider: Option<String>,
+    pub invoice_details: BillingInvoiceDetails,
     pub trial_starts_at: DateTime<Utc>,
     pub trial_ends_at: DateTime<Utc>,
     pub trial_days_remaining: i64,
@@ -1122,6 +1143,59 @@ pub struct AuthenticatedUserProfile {
     pub full_name: Option<String>,
     pub avatar_url: Option<String>,
     pub hosted_domain: Option<String>,
+    pub phone: Option<String>,
+    pub onboarding_intent: Option<String>,
+    pub notification_prefs: serde_json::Value,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct UpdateUserProfileInput {
+    pub full_name: Option<String>,
+    pub phone: Option<String>,
+    pub onboarding_intent: Option<String>,
+    pub notification_prefs: Option<serde_json::Value>,
+}
+
+// ---------------------------------------------------------------------------
+// Team & Memberships (per-OTEC RBAC + Ownership Transfer)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TeamMember {
+    pub id: Uuid,
+    pub organization_id: Uuid,
+    pub user_id: Uuid,
+    pub email: String,
+    pub full_name: Option<String>,
+    pub avatar_url: Option<String>,
+    pub role: String,
+    pub is_pending: bool,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TeamOverview {
+    pub members: Vec<TeamMember>,
+    pub internal_seats_used: i64,
+    pub internal_seats_limit: i64,
+    pub consultant_count: i64,
+    pub plan: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct InviteTeamMemberInput {
+    pub email: String,
+    pub role: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct UpdateTeamMemberRoleInput {
+    pub role: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct TransferOwnershipInput {
+    pub target_membership_id: Uuid,
 }
 
 #[derive(Debug, Clone, Serialize)]

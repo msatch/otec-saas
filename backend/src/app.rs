@@ -15,6 +15,7 @@ use crate::adapters::pg_reminders::PgReminderRepository;
 use crate::adapters::pg_self_assessment::PgSelfAssessmentRepository;
 use crate::adapters::pg_sgc::PgSgcRepository;
 use crate::adapters::pg_surveys::PgSurveyRepository;
+use crate::adapters::pg_team::PgTeamRepository;
 use crate::adapters::postgres::{connect_lazy, PgRepository};
 use crate::adapters::s3::S3Evidence;
 use crate::application::audit_room::AuditRoomService;
@@ -28,6 +29,7 @@ use crate::application::reminders::ReminderService;
 use crate::application::self_assessment::SelfAssessmentService;
 use crate::application::sgc::SgcService;
 use crate::application::surveys::SurveyKpiService;
+use crate::application::team::TeamService;
 use crate::application::{AuditTrailService, EvidenceService, HealthService, OrganizationService};
 use crate::config::AppConfig;
 
@@ -48,6 +50,7 @@ pub struct AppState {
     pub consultant: Arc<ConsultantService>,
     pub self_assessment: Arc<SelfAssessmentService>,
     pub reminders: Arc<ReminderService>,
+    pub team: Arc<TeamService>,
 }
 
 pub async fn build_state(config: AppConfig) -> Arc<AppState> {
@@ -69,6 +72,7 @@ pub async fn build_state(config: AppConfig) -> Arc<AppState> {
     let pg_capa = Arc::new(PgCapaRepository::new(pool.clone()));
     let pg_audit_room = Arc::new(PgAuditRoomRepository::new(pool.clone()));
     let pg_billing = Arc::new(PgBillingRepository::new(pool.clone()));
+    let pg_team = Arc::new(PgTeamRepository::new(pool.clone()));
     let pg_consultant = Arc::new(PgConsultantRepository::new(pool.clone()));
     let pg_self_assessment = Arc::new(PgSelfAssessmentRepository::new(pool.clone()));
     let pg_reminders = Arc::new(PgReminderRepository::new(pool.clone()));
@@ -86,11 +90,12 @@ pub async fn build_state(config: AppConfig) -> Arc<AppState> {
     ));
 
     let billing = Arc::new(BillingService::new(
-        pg_billing,
+        pg_billing.clone(),
         dynamo.clone(),
         dynamo.clone(),
         BillingConfig::from(&config),
     ));
+    let team = Arc::new(TeamService::new(pg_team, pg_billing, audit.clone()));
     let consultant = Arc::new(ConsultantService::new(pg_consultant));
     let self_assessment = Arc::new(SelfAssessmentService::new(
         pg_self_assessment,
@@ -168,6 +173,7 @@ pub async fn build_state(config: AppConfig) -> Arc<AppState> {
         consultant,
         self_assessment,
         reminders,
+        team,
         config,
     })
 }

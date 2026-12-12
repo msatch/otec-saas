@@ -140,8 +140,19 @@ export const PLAN_STATUS_DISPLAY: Record<
   trialing: { label: 'En Prueba', color: 'info' },
   active: { label: 'Activo', color: 'success' },
   past_due: { label: 'Pago Pendiente', color: 'warning' },
+  pending_payment: { label: 'Activar Plan', color: 'warning' },
   canceled: { label: 'Cancelado', color: 'default' },
   expired: { label: 'Expirado', color: 'error' },
+};
+
+export const ROLE_DISPLAY: Record<
+  'owner' | 'admin' | 'quality_coordinator' | 'consultant',
+  { label: string; color: SemanticChipColor }
+> = {
+  owner: { label: 'Dueño', color: 'primary' },
+  admin: { label: 'Administrador', color: 'default' },
+  quality_coordinator: { label: 'Encargado de Calidad', color: 'success' },
+  consultant: { label: 'Consultor NCh 2728', color: 'info' },
 };
 
 const MANAGEMENT_REVIEW_KEY_MAP: Record<string, string> = {

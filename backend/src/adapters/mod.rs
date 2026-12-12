@@ -11,6 +11,7 @@ pub mod pg_reminders;
 pub mod pg_self_assessment;
 pub mod pg_sgc;
 pub mod pg_surveys;
+pub mod pg_team;
 pub mod postgres;
 pub mod s3;
 pub mod ssm;

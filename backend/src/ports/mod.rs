@@ -9,17 +9,18 @@ use uuid::Uuid;
 use crate::domain::audit::AuditEvent;
 use crate::domain::billing::PlanAction;
 use crate::domain::entities::{
-    AuditRoom, AuthenticatedUserProfile, BillingEventRecord, BulkParticipantRow,
-    CompleteOnboardingInput, ConsultantLinkedOrg, Course, CourseRun, CreateAuditRoomInput,
-    CreateCapaInput, CreateCourseRunInput, CreateEvaluationInput, CreateInternalAuditInput,
-    CreateRelatorInput, CreateSgcDocumentInput, CreateSupplierInput, Evaluation, InternalAudit,
-    KpiSummary, ListQuery, ManagementReview, NewCourse, NewSelfAssessmentLead, NonConformity,
-    Organization, OrganizationProfile, Participant, QualityObjective, ReadinessReport,
-    RecordBillingMutation, Relator, SelfAssessmentLeadRecord, SgcDocument, SubmitComplaintInput,
-    SubscriptionRecord, Supplier, TokenRecord, UpdateCapaInput, UpdateCourseInput,
-    UpdateCourseRunInput, UpdateInternalAuditInput, UpdateManagementReviewInput,
-    UpdateOrganizationInput, UpdateParticipantInput, UpdateQualityObjectiveInput,
-    UpdateRelatorInput, UpdateSgcDocumentInput, UpdateSupplierInput,
+    AuditRoom, AuthenticatedUserProfile, BillingEventRecord, BillingInvoiceDetails,
+    BulkParticipantRow, CompleteOnboardingInput, ConsultantLinkedOrg, Course, CourseRun,
+    CreateAuditRoomInput, CreateCapaInput, CreateCourseRunInput, CreateEvaluationInput,
+    CreateInternalAuditInput, CreateRelatorInput, CreateSgcDocumentInput, CreateSupplierInput,
+    Evaluation, InternalAudit, KpiSummary, ListQuery, ManagementReview, NewCourse,
+    NewSelfAssessmentLead, NonConformity, Organization, OrganizationProfile, Participant,
+    QualityObjective, ReadinessReport, RecordBillingMutation, Relator, SelfAssessmentLeadRecord,
+    SgcDocument, SubmitComplaintInput, SubscriptionRecord, Supplier, TeamMember, TokenRecord,
+    UpdateBillingInvoiceInput, UpdateCapaInput, UpdateCourseInput, UpdateCourseRunInput,
+    UpdateInternalAuditInput, UpdateManagementReviewInput, UpdateOrganizationInput,
+    UpdateParticipantInput, UpdateQualityObjectiveInput, UpdateRelatorInput,
+    UpdateSgcDocumentInput, UpdateSupplierInput, UpdateUserProfileInput,
 };
 use crate::domain::jwt::{GoogleIdClaims, GoogleJwks};
 use crate::domain::readiness::ReadinessInput;
@@ -431,6 +432,11 @@ pub trait BillingRepository: Send + Sync {
     /// Applies a signed webhook event in an org-scoped RLS transaction.
     /// Returns `Ok(true)` if newly inserted/applied, or `Ok(false)` on duplicate `(provider, external_event_id)`.
     async fn apply_webhook_event(&self, mutation: &RecordBillingMutation) -> PortResult<bool>;
+    async fn update_billing_invoice_details(
+        &self,
+        ctx: &TenantContext,
+        input: &UpdateBillingInvoiceInput,
+    ) -> PortResult<BillingInvoiceDetails>;
 }
 
 /// Phase 6: Consultant Multi-OTEC Portfolio queries (strictly membership-scoped + per-org RLS).
@@ -502,6 +508,11 @@ pub trait AuthRepository: Send + Sync {
         claims: &GoogleIdClaims,
     ) -> PortResult<AuthenticatedUserProfile>;
     async fn get_user_by_id(&self, user_id: Uuid) -> PortResult<Option<AuthenticatedUserProfile>>;
+    async fn update_user_profile(
+        &self,
+        user_id: Uuid,
+        input: &UpdateUserProfileInput,
+    ) -> PortResult<AuthenticatedUserProfile>;
     async fn list_user_organizations(&self, user_id: Uuid) -> PortResult<Vec<Organization>>;
     async fn bootstrap_organization(
         &self,
@@ -512,4 +523,28 @@ pub trait AuthRepository: Send + Sync {
         rut: &str,
         sence_code: Option<&str>,
     ) -> PortResult<Organization>;
+}
+
+/// PostgreSQL persistence for per-OTEC team memberships, invites, and ownership transfer (RLS).
+#[async_trait]
+pub trait TeamRepository: Send + Sync {
+    async fn list_members(&self, ctx: &TenantContext) -> PortResult<Vec<TeamMember>>;
+    async fn invite_member(
+        &self,
+        ctx: &TenantContext,
+        email: &str,
+        role: &str,
+    ) -> PortResult<TeamMember>;
+    async fn update_member_role(
+        &self,
+        ctx: &TenantContext,
+        membership_id: Uuid,
+        role: &str,
+    ) -> PortResult<TeamMember>;
+    async fn remove_member(&self, ctx: &TenantContext, membership_id: Uuid) -> PortResult<()>;
+    async fn transfer_ownership(
+        &self,
+        ctx: &TenantContext,
+        target_membership_id: Uuid,
+    ) -> PortResult<()>;
 }

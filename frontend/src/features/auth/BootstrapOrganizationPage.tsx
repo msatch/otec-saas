@@ -45,7 +45,22 @@ export function BootstrapOrganizationPage() {
       }),
     onSuccess: (nextSession) => {
       applySession(nextSession);
-      navigate('/onboarding', { replace: true });
+      const createdOrg = nextSession.organizations.find(
+        (o) => o.id === nextSession.active_organization_id,
+      );
+      if (createdOrg?.plan_status === 'pending_payment') {
+        navigate('/suscripcion', { replace: true });
+      } else {
+        navigate('/onboarding', { replace: true });
+      }
+    },
+  });
+
+  const consultantIntentMutation = useMutation({
+    mutationFn: () => api.updateProfile({ onboarding_intent: 'consultant' }),
+    onSuccess: (nextSession) => {
+      applySession(nextSession);
+      navigate('/mis-otecs', { replace: true });
     },
   });
 
@@ -83,8 +98,12 @@ export function BootstrapOrganizationPage() {
           <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
             <Chip
               icon={<BusinessOutlinedIcon />}
-              label="Prueba Gratis 14 días · Sin tarjeta"
-              color="primary"
+              label={
+                hasExistingOrgs
+                  ? 'Nuevo OTEC adicional · Facturación por RUT'
+                  : 'Prueba Gratis 14 días · Sin tarjeta'
+              }
+              color={hasExistingOrgs ? 'default' : 'primary'}
               variant="outlined"
               size="small"
             />
@@ -100,14 +119,36 @@ export function BootstrapOrganizationPage() {
 
           <Box>
             <Typography variant="h5" fontWeight={700}>
-              Registra tu OTEC
+              {hasExistingOrgs ? 'Registrar otro OTEC' : 'Registra tu OTEC'}
             </Typography>
             <Typography variant="body2" color="text.secondary" mt={0.5}>
               Conectado como <strong>{user?.full_name || user?.email}</strong> (
-              <code>{user?.email}</code>). Completa los datos legales de tu organismo técnico para
-              activar tu entorno aislado bajo NCh 2728:2015.
+              <code>{user?.email}</code>).{' '}
+              {hasExistingOrgs
+                ? 'Cada OTEC adicional cuenta con su propio entorno aislado NCh 2728:2015 y requiere activar su propia suscripción mensual por RUT.'
+                : 'Completa los datos legales de tu organismo técnico para activar tu entorno aislado bajo NCh 2728:2015.'}
             </Typography>
           </Box>
+
+          {!hasExistingOrgs && (
+            <Alert
+              severity="info"
+              variant="outlined"
+              action={
+                <Button
+                  size="small"
+                  color="inherit"
+                  disabled={consultantIntentMutation.isPending}
+                  onClick={() => consultantIntentMutation.mutate()}
+                >
+                  Soy Consultor
+                </Button>
+              }
+            >
+              ¿Eres <strong>Consultor o Auditor Interno NCh 2728</strong> y solo asesoras OTECs de
+              clientes? Ingresa gratis sin crear un OTEC.
+            </Alert>
+          )}
 
           {formError && <Alert severity="error">{formError}</Alert>}
           {bootstrapMutation.isError && (
@@ -153,8 +194,8 @@ export function BootstrapOrganizationPage() {
 
           <Stack direction="row" justifyContent="space-between" spacing={2} pt={1}>
             {hasExistingOrgs ? (
-              <Button variant="text" onClick={() => navigate('/')}>
-                Volver al panel
+              <Button variant="text" onClick={() => navigate('/mis-otecs')}>
+                Volver a Mis OTECs
               </Button>
             ) : (
               <Box />

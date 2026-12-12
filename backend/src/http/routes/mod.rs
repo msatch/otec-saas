@@ -8,6 +8,7 @@ pub mod relators;
 pub mod self_assessment;
 pub mod sgc;
 pub mod surveys;
+pub mod team;
 
 use std::sync::Arc;
 
@@ -118,6 +119,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .merge(billing::router())
         .merge(consultant::router())
         .merge(self_assessment::router())
+        .merge(team::router())
         .fallback(not_found)
         .with_state(state)
         .layer(from_fn(inject_request_id))

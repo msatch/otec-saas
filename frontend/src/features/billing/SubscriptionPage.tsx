@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
   Box,
   Button,
   Chip,
   Divider,
+  Grid,
   LinearProgress,
   List,
   ListItem,
@@ -20,6 +21,7 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  TextField,
   Tooltip,
   Typography,
 } from '@mui/material';
@@ -27,8 +29,10 @@ import CheckIcon from '@mui/icons-material/Check';
 import WorkspacePremiumOutlinedIcon from '@mui/icons-material/WorkspacePremiumOutlined';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import { api } from '@/api/endpoints';
+import { ApiError } from '@/api/client';
 import { useTenant } from '@/app/TenantContext';
 import type { AvailablePlan, BillingProvider, PlanTier } from '@/domain/nch2728';
+import { formatRut } from '@/domain/rut';
 import { PLAN_STATUS_DISPLAY } from '@/domain/statusLabels';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -106,9 +110,14 @@ function formatDate(iso?: string | null): string {
 export function SubscriptionPage() {
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
-  const { activeOrganizationId, canManageBilling } = useTenant();
+  const { activeOrganization, activeOrganizationId, canManageBilling } = useTenant();
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [upgradeTargetPlan, setUpgradeTargetPlan] = useState<'base' | 'pro'>('base');
+  const [billingRut, setBillingRut] = useState('');
+  const [billingLegalName, setBillingLegalName] = useState('');
+  const [billingGiro, setBillingGiro] = useState('');
+  const [billingEmail, setBillingEmail] = useState('');
+  const [invoiceSaved, setInvoiceSaved] = useState(false);
 
   const checkoutReturn = searchParams.get('checkout');
 
@@ -129,6 +138,37 @@ export function SubscriptionPage() {
   };
 
   const sub = subQuery.data;
+
+  useEffect(() => {
+    if (!sub) return;
+    setBillingRut(sub.invoice_details?.billing_rut ?? activeOrganization?.rut ?? '');
+    setBillingLegalName(
+      sub.invoice_details?.billing_legal_name ?? activeOrganization?.legal_name ?? '',
+    );
+    setBillingGiro(sub.invoice_details?.billing_giro ?? '');
+    setBillingEmail(sub.invoice_details?.billing_email ?? '');
+  }, [sub, activeOrganization]);
+
+  const invoiceMutation = useMutation({
+    mutationFn: () =>
+      api.updateBillingInvoiceDetails({
+        billing_rut: formatRut(billingRut),
+        billing_legal_name: billingLegalName.trim(),
+        billing_giro: billingGiro.trim() || null,
+        billing_email: billingEmail.trim(),
+      }),
+    onSuccess: () => {
+      setInvoiceSaved(true);
+      void queryClient.invalidateQueries({ queryKey: ['billing-subscription'] });
+      window.setTimeout(() => setInvoiceSaved(false), 3000);
+    },
+  });
+
+  const handleSaveInvoice = (e: FormEvent) => {
+    e.preventDefault();
+    setInvoiceSaved(false);
+    invoiceMutation.mutate();
+  };
   const plans: AvailablePlan[] =
     sub && sub.available_plans.length > 0 ? sub.available_plans : FALLBACK_AVAILABLE_PLANS;
 
@@ -145,7 +185,11 @@ export function SubscriptionPage() {
     <Stack spacing={3}>
       <PageHeader
         title="Plan y Suscripción"
-        subtitle="Administra el plan de tu OTEC, límites de ejecuciones SENCE y pagos mensuales en UF vía Flow.cl o Mercado Pago."
+        subtitle={
+          activeOrganization
+            ? `Suscripción independiente de ${activeOrganization.brand_name || activeOrganization.legal_name} (RUT ${activeOrganization.rut}). Pagos mensuales en UF vía Flow.cl o Mercado Pago.`
+            : 'Administra el plan de tu OTEC, límites de ejecuciones SENCE y pagos mensuales en UF vía Flow.cl o Mercado Pago.'
+        }
       />
 
       {checkoutReturn === 'success' && (
@@ -464,6 +508,88 @@ export function SubscriptionPage() {
                 </Table>
               </TableContainer>
             )}
+          </Paper>
+
+          <Paper variant="outlined" sx={{ p: 3 }}>
+            <Stack spacing={2} component="form" onSubmit={handleSaveInvoice}>
+              <Box>
+                <Typography variant="subtitle1" fontWeight={700}>
+                  Datos de Facturación Electrónica (SII)
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Cada OTEC recibe su propia Factura Electrónica asociada a su RUT.
+                </Typography>
+              </Box>
+              {invoiceSaved && (
+                <Alert severity="success">Datos de facturación guardados correctamente.</Alert>
+              )}
+              {invoiceMutation.isError && (
+                <Alert severity="error">
+                  {invoiceMutation.error instanceof ApiError
+                    ? invoiceMutation.error.message
+                    : 'No se pudieron guardar los datos de facturación.'}
+                </Alert>
+              )}
+              <Grid container spacing={2}>
+                <Grid item xs={12} sm={4}>
+                  <TextField
+                    label="RUT de facturación"
+                    value={billingRut}
+                    onChange={(e) => setBillingRut(formatRut(e.target.value))}
+                    disabled={!canManageBilling}
+                    InputProps={{ sx: monoSx }}
+                    size="small"
+                    fullWidth
+                    required
+                  />
+                </Grid>
+                <Grid item xs={12} sm={8}>
+                  <TextField
+                    label="Razón Social"
+                    value={billingLegalName}
+                    onChange={(e) => setBillingLegalName(e.target.value)}
+                    disabled={!canManageBilling}
+                    size="small"
+                    fullWidth
+                    required
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    label="Giro (ej: Capacitación)"
+                    value={billingGiro}
+                    onChange={(e) => setBillingGiro(e.target.value)}
+                    disabled={!canManageBilling}
+                    size="small"
+                    fullWidth
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    label="Correo recepción DTE"
+                    type="email"
+                    value={billingEmail}
+                    onChange={(e) => setBillingEmail(e.target.value)}
+                    disabled={!canManageBilling}
+                    size="small"
+                    fullWidth
+                    required
+                  />
+                </Grid>
+              </Grid>
+              {canManageBilling && (
+                <Box>
+                  <Button
+                    type="submit"
+                    variant="outlined"
+                    size="small"
+                    disabled={invoiceMutation.isPending}
+                  >
+                    {invoiceMutation.isPending ? 'Guardando…' : 'Guardar datos de facturación'}
+                  </Button>
+                </Box>
+              )}
+            </Stack>
           </Paper>
 
           <UpgradePlanDialog

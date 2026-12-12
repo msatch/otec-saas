@@ -5,7 +5,10 @@ use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
 use crate::adapters::postgres::{db_err, with_tenant_tx};
-use crate::domain::entities::{BillingEventRecord, RecordBillingMutation, SubscriptionRecord};
+use crate::domain::entities::{
+    BillingEventRecord, BillingInvoiceDetails, RecordBillingMutation, SubscriptionRecord,
+    UpdateBillingInvoiceInput,
+};
 use crate::domain::tenant::TenantContext;
 use crate::ports::{BillingRepository, PortResult};
 
@@ -27,8 +30,9 @@ impl BillingRepository for PgBillingRepository {
         with_tenant_tx(&self.pool, ctx, move |conn| {
             Box::pin(async move {
                 let row = sqlx::query(
-                    "SELECT id, plan, plan_status, billing_provider, trial_starts_at, \
-                            trial_ends_at, current_period_start, current_period_end \
+                    "SELECT id, plan, plan_status, billing_provider, \
+                            billing_rut, billing_legal_name, billing_giro, billing_email, \
+                            trial_starts_at, trial_ends_at, current_period_start, current_period_end \
                      FROM organizations WHERE id = $1",
                 )
                 .bind(org_id)
@@ -41,6 +45,10 @@ impl BillingRepository for PgBillingRepository {
                     plan: row.get("plan"),
                     plan_status: row.get("plan_status"),
                     billing_provider: row.get("billing_provider"),
+                    billing_rut: row.get("billing_rut"),
+                    billing_legal_name: row.get("billing_legal_name"),
+                    billing_giro: row.get("billing_giro"),
+                    billing_email: row.get("billing_email"),
                     trial_starts_at: row.get("trial_starts_at"),
                     trial_ends_at: row.get("trial_ends_at"),
                     current_period_start: row.get("current_period_start"),
@@ -225,5 +233,47 @@ impl BillingRepository for PgBillingRepository {
 
         tx.commit().await.map_err(db_err)?;
         Ok(true)
+    }
+
+    async fn update_billing_invoice_details(
+        &self,
+        ctx: &TenantContext,
+        input: &UpdateBillingInvoiceInput,
+    ) -> PortResult<BillingInvoiceDetails> {
+        let org_id = ctx.organization_id;
+        let rut = input.billing_rut.clone();
+        let legal_name = input.billing_legal_name.clone();
+        let giro = input.billing_giro.clone();
+        let email = input.billing_email.clone();
+        with_tenant_tx(&self.pool, ctx, move |conn| {
+            Box::pin(async move {
+                let row = sqlx::query(
+                    "UPDATE organizations \
+                     SET billing_rut = $2, \
+                         billing_legal_name = $3, \
+                         billing_giro = $4, \
+                         billing_email = $5, \
+                         updated_at = now() \
+                     WHERE id = $1 \
+                     RETURNING billing_rut, billing_legal_name, billing_giro, billing_email",
+                )
+                .bind(org_id)
+                .bind(&rut)
+                .bind(&legal_name)
+                .bind(giro.as_deref())
+                .bind(&email)
+                .fetch_one(conn)
+                .await
+                .map_err(db_err)?;
+
+                Ok(BillingInvoiceDetails {
+                    billing_rut: row.get("billing_rut"),
+                    billing_legal_name: row.get("billing_legal_name"),
+                    billing_giro: row.get("billing_giro"),
+                    billing_email: row.get("billing_email"),
+                })
+            })
+        })
+        .await
     }
 }

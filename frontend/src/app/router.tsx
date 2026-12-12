@@ -18,6 +18,9 @@ import { MejoraPage } from '@/features/capa/MejoraPage';
 import { ModoAuditoriaPage } from '@/features/audit-room/ModoAuditoriaPage';
 import { SubscriptionPage } from '@/features/billing/SubscriptionPage';
 import { ConsultantDashboardPage } from '@/features/consultant/ConsultantDashboardPage';
+import { MyOtecsHubPage } from '@/features/profile/MyOtecsHubPage';
+import { ProfilePage } from '@/features/profile/ProfilePage';
+import { TeamPage } from '@/features/team/TeamPage';
 import { RelatorUploadPage } from '@/pages/public/RelatorUploadPage';
 import { SurveyPage } from '@/pages/public/SurveyPage';
 import { ComplaintsPage } from '@/pages/public/ComplaintsPage';
@@ -84,6 +87,9 @@ export function AppRoutes() {
           <Route path="auditoria" element={<ModoAuditoriaPage />} />
           <Route path="suscripcion" element={<SubscriptionPage />} />
           <Route path="consultor" element={<ConsultantDashboardPage />} />
+          <Route path="mis-otecs" element={<MyOtecsHubPage />} />
+          <Route path="perfil" element={<ProfilePage />} />
+          <Route path="equipo" element={<TeamPage />} />
           {/* Legacy / spec /app/* aliases */}
           <Route path="app/onboarding" element={<Navigate to="/onboarding" replace />} />
           <Route path="app/sgc" element={<Navigate to="/sgc" replace />} />

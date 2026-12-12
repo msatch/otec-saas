@@ -170,7 +170,7 @@ pub fn is_subscription_blocked(
     trial_ends_at: DateTime<Utc>,
     now: DateTime<Utc>,
 ) -> bool {
-    if matches!(plan_status, "expired" | "canceled") {
+    if matches!(plan_status, "expired" | "canceled" | "pending_payment") {
         return true;
     }
     plan == "trial" && now > trial_ends_at
@@ -206,11 +206,14 @@ pub fn enforce_plan_limit(
     now: DateTime<Utc>,
 ) -> Result<(), PlanGateError> {
     if is_subscription_blocked(plan, plan_status, trial_ends_at, now) {
-        return Err(PlanGateError::TrialExpired(
+        let msg = if plan_status == "pending_payment" {
+            "Este OTEC requiere activar un plan de pago (Plan OTEC Base o Pro) en /suscripcion \
+             porque tu cuenta ya utilizó su prueba gratuita."
+        } else {
             "Tu período de prueba gratuita finalizó o tu suscripción está inactiva. \
              Activa Plan OTEC Base o Plan OTEC Pro en /suscripcion para continuar."
-                .to_owned(),
-        ));
+        };
+        return Err(PlanGateError::TrialExpired(msg.to_owned()));
     }
 
     if action == PlanAction::AnnualZipExport {

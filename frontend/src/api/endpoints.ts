@@ -4,6 +4,7 @@ import type {
   AuditRoomBundle,
   AuthNonceResponse,
   AuthSessionResponse,
+  BillingInvoiceDetails,
   BootstrapOrganizationInput,
   BulkImportParticipantsInput,
   BulkImportParticipantsResult,
@@ -34,6 +35,7 @@ import type {
   GoogleLoginInput,
   HealthStatus,
   InternalAudit,
+  InviteTeamMemberInput,
   KpiSummary,
   ManagementReview,
   Modality,
@@ -71,8 +73,12 @@ import type {
   SurveyPublicInfo,
   SurveySubmitInput,
   SurveySubmitResult,
+  TeamMember,
+  TeamOverview,
   TrafficLight,
+  TransferOwnershipInput,
   UnlockAuditRoomInput,
+  UpdateBillingInvoiceInput,
   UpdateCapaInput,
   UpdateCourseInput,
   UpdateCourseRunInput,
@@ -84,6 +90,8 @@ import type {
   UpdateRelatorInput,
   UpdateSgcDocumentInput,
   UpdateSupplierInput,
+  UpdateTeamMemberRoleInput,
+  UpdateUserProfileInput,
   VerifyCapaEfficacyInput,
 } from '@/domain/nch2728';
 
@@ -104,6 +112,8 @@ export const api = {
   authRefresh: () => apiData<AuthSessionResponse>('/auth/refresh', { method: 'POST' }),
   authLogout: () => apiData<OkResponse>('/auth/logout', { method: 'POST' }),
   authMe: () => apiData<AuthSessionResponse>('/auth/me'),
+  updateProfile: (body: UpdateUserProfileInput) =>
+    apiData<AuthSessionResponse>('/profile', { method: 'PATCH', body }),
   authBootstrapOrganization: (body: BootstrapOrganizationInput) =>
     apiData<AuthSessionResponse>('/auth/bootstrap-organization', { method: 'POST', body }),
   presignEvidence: (body: PresignRequest) =>
@@ -302,6 +312,19 @@ export const api = {
   getSubscription: () => apiData<SubscriptionStatus>('/billing/subscription'),
   createBillingCheckout: (body: CreateCheckoutInput) =>
     apiData<CreateCheckoutResult>('/billing/checkout', { method: 'POST', body }),
+  updateBillingInvoiceDetails: (body: UpdateBillingInvoiceInput) =>
+    apiData<BillingInvoiceDetails>('/billing/invoice-details', { method: 'PATCH', body }),
+
+  // Team & Memberships (per-OTEC RBAC & Ownership Transfer)
+  listTeam: () => apiData<TeamOverview>('/team'),
+  inviteTeamMember: (body: InviteTeamMemberInput) =>
+    apiData<TeamMember>('/team/invite', { method: 'POST', body }),
+  updateTeamMemberRole: (membershipId: string, body: UpdateTeamMemberRoleInput) =>
+    apiData<TeamMember>(`/team/${membershipId}`, { method: 'PATCH', body }),
+  removeTeamMember: (membershipId: string) =>
+    apiRequest<void>(`/team/${membershipId}`, { method: 'DELETE' }),
+  transferOwnership: (body: TransferOwnershipInput) =>
+    apiData<OkResponse>('/team/transfer-ownership', { method: 'POST', body }),
 
   listConsultantOrganizations: (
     params?: PaginationParams & { traffic_light?: TrafficLight },

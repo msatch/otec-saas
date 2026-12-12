@@ -34,6 +34,8 @@ import CreditCardOutlinedIcon from '@mui/icons-material/CreditCardOutlined';
 import DomainOutlinedIcon from '@mui/icons-material/DomainOutlined';
 import VerifiedUserOutlinedIcon from '@mui/icons-material/VerifiedUserOutlined';
 import AddBusinessOutlinedIcon from '@mui/icons-material/AddBusinessOutlined';
+import AccountCircleOutlinedIcon from '@mui/icons-material/AccountCircleOutlined';
+import GroupOutlinedIcon from '@mui/icons-material/GroupOutlined';
 import LogoutIcon from '@mui/icons-material/Logout';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/AuthContext';
@@ -71,6 +73,7 @@ const QUALITY_NAV: NavItem[] = [
 ];
 
 const CONFIG_NAV: NavItem[] = [
+  { label: 'Equipo y Accesos', to: '/equipo', icon: <GroupOutlinedIcon fontSize="small" /> },
   { label: 'Suscripción', to: '/suscripcion', icon: <CreditCardOutlinedIcon fontSize="small" /> },
   { label: 'Onboarding', to: '/onboarding', icon: <TuneOutlinedIcon fontSize="small" /> },
 ];
@@ -201,14 +204,23 @@ function AppShellInner() {
       </Box>
 
       <Box sx={{ flexGrow: 1, overflowY: 'auto', py: 0.5 }}>
-        {hasConsultantAccess && (
+        {(organizations.length > 1 || hasConsultantAccess || organizations.length === 0) && (
           <>
             {renderNavList([
               {
-                label: 'Panel Consultor',
-                to: '/consultor',
+                label: 'Mis OTECs',
+                to: '/mis-otecs',
                 icon: <DomainOutlinedIcon fontSize="small" />,
               },
+              ...(hasConsultantAccess
+                ? [
+                    {
+                      label: 'Panel Consultor',
+                      to: '/consultor',
+                      icon: <VerifiedUserOutlinedIcon fontSize="small" />,
+                    },
+                  ]
+                : []),
             ])}
             <Divider sx={{ mx: 2, my: 0.5 }} />
           </>
@@ -424,6 +436,28 @@ function AppShellInner() {
                   </Typography>
                 </Box>
                 <Divider />
+                <MenuItem
+                  onClick={() => {
+                    handleCloseAccountMenu();
+                    navigate('/perfil');
+                  }}
+                >
+                  <ListItemIcon>
+                    <AccountCircleOutlinedIcon fontSize="small" />
+                  </ListItemIcon>
+                  Mi perfil personal
+                </MenuItem>
+                <MenuItem
+                  onClick={() => {
+                    handleCloseAccountMenu();
+                    navigate('/mis-otecs');
+                  }}
+                >
+                  <ListItemIcon>
+                    <DomainOutlinedIcon fontSize="small" />
+                  </ListItemIcon>
+                  Mis OTECs ({organizations.length})
+                </MenuItem>
                 <MenuItem
                   onClick={() => {
                     handleCloseAccountMenu();

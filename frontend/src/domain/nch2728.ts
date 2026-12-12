@@ -858,7 +858,13 @@ export interface AuditRoomBundle {
 
 export type PlanTier = 'trial' | 'base' | 'pro';
 
-export type PlanStatus = 'trialing' | 'active' | 'past_due' | 'canceled' | 'expired';
+export type PlanStatus =
+  | 'trialing'
+  | 'active'
+  | 'past_due'
+  | 'canceled'
+  | 'expired'
+  | 'pending_payment';
 
 export type BillingProvider = 'flow' | 'mercado_pago';
 
@@ -897,6 +903,20 @@ export interface BillingEventSummary {
   received_at: string;
 }
 
+export interface BillingInvoiceDetails {
+  billing_rut?: string | null;
+  billing_legal_name?: string | null;
+  billing_giro?: string | null;
+  billing_email?: string | null;
+}
+
+export interface UpdateBillingInvoiceInput {
+  billing_rut: string;
+  billing_legal_name: string;
+  billing_giro?: string | null;
+  billing_email: string;
+}
+
 export interface SubscriptionStatus {
   organization_id: string;
   plan: PlanTier;
@@ -906,6 +926,7 @@ export interface SubscriptionStatus {
   uf_clp_rate: number;
   estimated_clp: number;
   billing_provider?: BillingProvider | null;
+  invoice_details?: BillingInvoiceDetails;
   trial_starts_at: string;
   trial_ends_at: string;
   trial_days_remaining: number;
@@ -1021,12 +1042,59 @@ export interface SelfAssessmentResult {
 // Authentication: Google OAuth 2.0 / OIDC + BFF JWT Session
 // ---------------------------------------------------------------------------
 
+export type OnboardingIntent = 'otec_owner' | 'consultant';
+
 export interface AuthenticatedUserProfile {
   id: string;
   email: string;
   full_name?: string | null;
   avatar_url?: string | null;
   hosted_domain?: string | null;
+  phone?: string | null;
+  onboarding_intent?: OnboardingIntent | null;
+  notification_prefs?: Record<string, boolean> | null;
+}
+
+export interface UpdateUserProfileInput {
+  full_name?: string | null;
+  phone?: string | null;
+  onboarding_intent?: OnboardingIntent | null;
+  notification_prefs?: Record<string, boolean> | null;
+}
+
+export type OrganizationRole = 'owner' | 'admin' | 'quality_coordinator' | 'consultant';
+
+export interface TeamMember {
+  id: string;
+  organization_id: string;
+  user_id: string;
+  email: string;
+  full_name?: string | null;
+  avatar_url?: string | null;
+  role: OrganizationRole;
+  is_pending: boolean;
+  created_at: string;
+}
+
+export interface TeamOverview {
+  members: TeamMember[];
+  internal_seats_used: number;
+  internal_seats_limit: number;
+  consultant_count: number;
+  plan: PlanTier;
+}
+
+export interface InviteTeamMemberInput {
+  email: string;
+  role: 'quality_coordinator' | 'admin' | 'consultant';
+}
+
+export interface UpdateTeamMemberRoleInput {
+  role: 'quality_coordinator' | 'admin' | 'consultant';
+}
+
+export interface TransferOwnershipInput {
+  target_membership_id: string;
 }
 
 export interface AuthNonceResponse {

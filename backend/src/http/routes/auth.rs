@@ -7,7 +7,7 @@ use axum::extract::State;
 use axum::http::request::Parts;
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use chrono::Utc;
 use serde_json::{json, Value};
@@ -16,7 +16,7 @@ use crate::app::AppState;
 use crate::application::auth::{
     IssuedSession, ACCESS_TOKEN_TTL_SECS, OAUTH_NONCE_TTL_SECS, REFRESH_TOKEN_TTL_SECS,
 };
-use crate::domain::entities::{BootstrapOrganizationInput, GoogleLoginInput};
+use crate::domain::entities::{BootstrapOrganizationInput, GoogleLoginInput, UpdateUserProfileInput};
 use crate::domain::jwt::verify_hs256_jwt;
 use crate::http::error::ApiError;
 use crate::http::middleware::{
@@ -238,7 +238,19 @@ async fn me(State(s): Shared, user: AuthenticatedUser) -> Result<Json<Value>, Ap
     Ok(Json(json!({ "data": session })))
 }
 
-/// `POST /api/v1/auth/bootstrap-organization` — provisions a new 14-day trial OTEC for a signed-in user.
+/// `PATCH /api/v1/profile` — updates the signed-in user's personal profile & onboarding intent.
+async fn update_profile(
+    State(s): Shared,
+    user: AuthenticatedUser,
+    Json(input): Json<UpdateUserProfileInput>,
+) -> Result<Json<Value>, ApiError> {
+    let _updated = s.auth.update_profile(user.user_id, input).await?;
+    let preferred_org = user.requested_org_id.or(user.claims_org_id);
+    let session = s.auth.get_session(user.user_id, preferred_org).await?;
+    Ok(Json(json!({ "data": session })))
+}
+
+/// `POST /api/v1/auth/bootstrap-organization` — provisions a new OTEC for a signed-in user.
 async fn bootstrap_organization(
     State(s): Shared,
     user: AuthenticatedUser,
@@ -262,6 +274,7 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/api/v1/auth/logout", post(logout))
         .route("/api/v1/auth/me", get(me))
         .route("/api/v1/me", get(me))
+        .route("/api/v1/profile", get(me).patch(update_profile))
         .route(
             "/api/v1/auth/bootstrap-organization",
             post(bootstrap_organization),

@@ -16,7 +16,7 @@ use crate::domain::audit::AuditEvent;
 use crate::domain::billing::constant_time_eq;
 use crate::domain::entities::{
     AuthNonceResponse, AuthSessionResponse, AuthenticatedUserProfile, BootstrapOrganizationInput,
-    GoogleLoginInput, Organization, TokenKind, TokenRecord,
+    GoogleLoginInput, Organization, TokenKind, TokenRecord, UpdateUserProfileInput,
 };
 use crate::domain::jwt::{sign_hs256_jwt, verify_google_rs256_id_token, IssueJwtParams, JwtError};
 use crate::domain::rut::Rut;
@@ -385,18 +385,53 @@ impl AuthService {
                 full_name: Some("Usuario Desarrollo".to_owned()),
                 avatar_url: None,
                 hosted_domain: None,
+                phone: None,
+                onboarding_intent: Some("otec_owner".to_owned()),
+                notification_prefs: json!({ "email_reminders": true }),
             },
             None => return Err(PortError::Unauthorized),
         };
         let organizations = self.repo.list_user_organizations(user_id).await?;
         let active_org = select_active_org(&organizations, requested_org_id);
+        let is_consultant_intent = user.onboarding_intent.as_deref() == Some("consultant");
         Ok(AuthSessionResponse {
             user,
-            needs_organization_setup: organizations.is_empty(),
+            needs_organization_setup: organizations.is_empty() && !is_consultant_intent,
             active_organization_id: active_org.map(|o| o.id),
             organizations,
             expires_in_seconds: ACCESS_TOKEN_TTL_SECS,
         })
+    }
+
+    /// Updates the authenticated user's personal profile (works even with 0 linked OTECs).
+    pub async fn update_profile(
+        &self,
+        user_id: Uuid,
+        input: UpdateUserProfileInput,
+    ) -> PortResult<AuthenticatedUserProfile> {
+        if let Some(ref name) = input.full_name {
+            let trimmed = name.trim();
+            if trimmed.len() < 2 || trimmed.len() > 120 {
+                return Err(PortError::Validation(
+                    "Tu nombre debe tener entre 2 y 120 caracteres.".to_owned(),
+                ));
+            }
+        }
+        if let Some(ref phone) = input.phone {
+            if phone.trim().len() > 32 {
+                return Err(PortError::Validation(
+                    "El teléfono no puede superar 32 caracteres.".to_owned(),
+                ));
+            }
+        }
+        if let Some(ref intent) = input.onboarding_intent {
+            if !matches!(intent.trim(), "otec_owner" | "consultant") {
+                return Err(PortError::Validation(
+                    "onboarding_intent debe ser 'otec_owner' o 'consultant'.".to_owned(),
+                ));
+            }
+        }
+        self.repo.update_user_profile(user_id, &input).await
     }
 
     /// Provisions a new 14-day trial OTEC for an authenticated user (`owner` role) and mints a
@@ -560,10 +595,11 @@ impl AuthService {
         };
         self.tokens.put(&refresh_hash, &refresh_record).await?;
 
+        let is_consultant_intent = user.onboarding_intent.as_deref() == Some("consultant");
         Ok(IssuedSession {
             response: AuthSessionResponse {
                 user,
-                needs_organization_setup: organizations.is_empty(),
+                needs_organization_setup: organizations.is_empty() && !is_consultant_intent,
                 active_organization_id: active_org_id,
                 organizations,
                 expires_in_seconds: ACCESS_TOKEN_TTL_SECS,
@@ -657,6 +693,9 @@ mod tests {
                 full_name: claims.full_name.clone(),
                 avatar_url: claims.picture.clone(),
                 hosted_domain: claims.hosted_domain.clone(),
+                phone: None,
+                onboarding_intent: None,
+                notification_prefs: json!({ "email_reminders": true }),
             };
             users.insert(id, profile.clone());
             Ok(profile)
@@ -667,6 +706,33 @@ mod tests {
             user_id: Uuid,
         ) -> PortResult<Option<AuthenticatedUserProfile>> {
             Ok(self.users.lock().unwrap().get(&user_id).cloned())
+        }
+
+        async fn update_user_profile(
+            &self,
+            user_id: Uuid,
+            input: &UpdateUserProfileInput,
+        ) -> PortResult<AuthenticatedUserProfile> {
+            let mut users = self.users.lock().unwrap();
+            let user = users.get_mut(&user_id).ok_or(PortError::Unauthorized)?;
+            if let Some(ref name) = input.full_name {
+                user.full_name = Some(name.trim().to_owned());
+            }
+            if let Some(ref phone) = input.phone {
+                let trimmed = phone.trim();
+                user.phone = if trimmed.is_empty() {
+                    None
+                } else {
+                    Some(trimmed.to_owned())
+                };
+            }
+            if let Some(ref intent) = input.onboarding_intent {
+                user.onboarding_intent = Some(intent.trim().to_owned());
+            }
+            if let Some(ref prefs) = input.notification_prefs {
+                user.notification_prefs = prefs.clone();
+            }
+            Ok(user.clone())
         }
 
         async fn list_user_organizations(&self, user_id: Uuid) -> PortResult<Vec<Organization>> {

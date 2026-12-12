@@ -7,7 +7,7 @@ use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
 use crate::adapters::postgres::db_err;
-use crate::domain::entities::{AuthenticatedUserProfile, Organization};
+use crate::domain::entities::{AuthenticatedUserProfile, Organization, UpdateUserProfileInput};
 use crate::domain::jwt::GoogleIdClaims;
 use crate::ports::{AuthRepository, PortResult};
 
@@ -18,6 +18,9 @@ fn user_from_row(r: &PgRow) -> AuthenticatedUserProfile {
         full_name: r.get("full_name"),
         avatar_url: r.get("avatar_url"),
         hosted_domain: r.get("hosted_domain"),
+        phone: r.get("phone"),
+        onboarding_intent: r.get("onboarding_intent"),
+        notification_prefs: r.get("notification_prefs"),
     }
 }
 
@@ -53,7 +56,8 @@ impl AuthRepository for PgAuthRepository {
         claims: &GoogleIdClaims,
     ) -> PortResult<AuthenticatedUserProfile> {
         let row = sqlx::query(
-            "SELECT id, email, full_name, avatar_url, hosted_domain \
+            "SELECT id, email, full_name, avatar_url, hosted_domain, \
+                    phone, onboarding_intent, notification_prefs \
              FROM app_authenticate_google_user($1, $2, $3, $4, $5)",
         )
         .bind(&claims.sub)
@@ -70,7 +74,8 @@ impl AuthRepository for PgAuthRepository {
 
     async fn get_user_by_id(&self, user_id: Uuid) -> PortResult<Option<AuthenticatedUserProfile>> {
         let row = sqlx::query(
-            "SELECT id, email, full_name, avatar_url, hosted_domain \
+            "SELECT id, email, full_name, avatar_url, hosted_domain, \
+                    phone, onboarding_intent, notification_prefs \
              FROM app_get_user_by_id($1)",
         )
         .bind(user_id)
@@ -79,6 +84,28 @@ impl AuthRepository for PgAuthRepository {
         .map_err(db_err)?;
 
         Ok(row.as_ref().map(user_from_row))
+    }
+
+    async fn update_user_profile(
+        &self,
+        user_id: Uuid,
+        input: &UpdateUserProfileInput,
+    ) -> PortResult<AuthenticatedUserProfile> {
+        let row = sqlx::query(
+            "SELECT id, email, full_name, avatar_url, hosted_domain, \
+                    phone, onboarding_intent, notification_prefs \
+             FROM app_update_user_profile($1, $2, $3, $4, $5)",
+        )
+        .bind(user_id)
+        .bind(input.full_name.as_deref())
+        .bind(input.phone.as_deref())
+        .bind(input.onboarding_intent.as_deref())
+        .bind(input.notification_prefs.as_ref())
+        .fetch_one(&self.pool)
+        .await
+        .map_err(db_err)?;
+
+        Ok(user_from_row(&row))
     }
 
     async fn list_user_organizations(&self, user_id: Uuid) -> PortResult<Vec<Organization>> {

@@ -5,12 +5,12 @@ use std::sync::Arc;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
-use axum::routing::{get, post};
+use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use serde_json::{json, Value};
 
 use crate::app::AppState;
-use crate::domain::entities::CreateCheckoutInput;
+use crate::domain::entities::{CreateCheckoutInput, UpdateBillingInvoiceInput};
 use crate::http::error::ApiError;
 use crate::http::middleware::Tenant;
 
@@ -32,6 +32,15 @@ async fn create_checkout(
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
     let session = s.billing.create_checkout(&ctx, input).await?;
     Ok((StatusCode::CREATED, Json(json!({ "data": session }))))
+}
+
+async fn update_invoice_details(
+    State(s): Shared,
+    Tenant(ctx): Tenant,
+    Json(input): Json<UpdateBillingInvoiceInput>,
+) -> Result<Json<Value>, ApiError> {
+    let updated = s.billing.update_invoice_details(&ctx, input).await?;
+    Ok(Json(json!({ "data": updated })))
 }
 
 async fn flow_webhook(
@@ -62,6 +71,10 @@ pub fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/api/v1/billing/subscription", get(get_subscription))
         .route("/api/v1/billing/checkout", post(create_checkout))
+        .route(
+            "/api/v1/billing/invoice-details",
+            patch(update_invoice_details),
+        )
         .route("/api/public/webhooks/flow", post(flow_webhook))
         .route(
             "/api/public/webhooks/mercado-pago",

@@ -15,10 +15,11 @@ use crate::domain::billing::{
     WebhookStatusOutcome,
 };
 use crate::domain::entities::{
-    CheckoutSession, CreateCheckoutInput, FlowWebhookPayload, MercadoPagoWebhookPayload,
-    RecordBillingMutation, SubscriptionCapabilities, SubscriptionOverview, SubscriptionUsage,
-    WebhookAck,
+    BillingInvoiceDetails, CheckoutSession, CreateCheckoutInput, FlowWebhookPayload,
+    MercadoPagoWebhookPayload, RecordBillingMutation, SubscriptionCapabilities, SubscriptionOverview,
+    SubscriptionUsage, UpdateBillingInvoiceInput, WebhookAck,
 };
+use crate::domain::rut::Rut;
 use crate::domain::tenant::TenantContext;
 use crate::ports::{
     AuditEventStore, BillingRepository, IdempotencyClaim, IdempotencyStore, PlanGate, PortError,
@@ -96,6 +97,12 @@ impl BillingService {
             uf_clp_rate: self.cfg.uf_clp_rate,
             estimated_clp,
             billing_provider: sub.billing_provider,
+            invoice_details: BillingInvoiceDetails {
+                billing_rut: sub.billing_rut,
+                billing_legal_name: sub.billing_legal_name,
+                billing_giro: sub.billing_giro,
+                billing_email: sub.billing_email,
+            },
             trial_starts_at: sub.trial_starts_at,
             trial_ends_at: sub.trial_ends_at,
             trial_days_remaining: trial_days_remaining(tier.as_str(), sub.trial_ends_at, now),
@@ -496,6 +503,68 @@ impl BillingService {
             idempotent_replay: false,
         })
     }
+
+    pub async fn update_invoice_details(
+        &self,
+        ctx: &TenantContext,
+        input: UpdateBillingInvoiceInput,
+    ) -> PortResult<BillingInvoiceDetails> {
+        if !ctx.can_manage_organization() {
+            return Err(PortError::Forbidden);
+        }
+        let parsed_rut = Rut::parse(&input.billing_rut).map_err(|_| {
+            PortError::Validation(
+                "El RUT de facturación no es válido (ej: 76.123.456-0).".to_owned(),
+            )
+        })?;
+        let legal_name = input.billing_legal_name.trim().to_owned();
+        if legal_name.len() < 3 || legal_name.len() > 160 {
+            return Err(PortError::Validation(
+                "La Razón Social de facturación debe tener entre 3 y 160 caracteres.".to_owned(),
+            ));
+        }
+        let email = input.billing_email.trim().to_lowercase();
+        if email.len() < 5 || !email.contains('@') {
+            return Err(PortError::Validation(
+                "Ingresa un correo válido para recepción de Factura Electrónica (DTE).".to_owned(),
+            ));
+        }
+        let giro = input
+            .billing_giro
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned);
+
+        let sanitized = UpdateBillingInvoiceInput {
+            billing_rut: parsed_rut.formatted(),
+            billing_legal_name: legal_name,
+            billing_giro: giro,
+            billing_email: email,
+        };
+        let updated = self
+            .repo
+            .update_billing_invoice_details(ctx, &sanitized)
+            .await?;
+
+        let _ = self
+            .audit
+            .append(&AuditEvent::new(
+                ctx.organization_id,
+                4,
+                "billing_invoice_details_updated",
+                Some(ctx.user_id),
+                "organization",
+                &ctx.organization_id.to_string(),
+                json!({
+                    "billing_rut": updated.billing_rut,
+                    "billing_email": updated.billing_email,
+                }),
+            ))
+            .await;
+
+        Ok(updated)
+    }
 }
 
 #[async_trait]
@@ -621,6 +690,24 @@ mod tests {
             });
             Ok(true)
         }
+
+        async fn update_billing_invoice_details(
+            &self,
+            _ctx: &TenantContext,
+            input: &UpdateBillingInvoiceInput,
+        ) -> PortResult<BillingInvoiceDetails> {
+            let mut sub = self.sub.lock().unwrap();
+            sub.billing_rut = Some(input.billing_rut.clone());
+            sub.billing_legal_name = Some(input.billing_legal_name.clone());
+            sub.billing_giro = input.billing_giro.clone();
+            sub.billing_email = Some(input.billing_email.clone());
+            Ok(BillingInvoiceDetails {
+                billing_rut: sub.billing_rut.clone(),
+                billing_legal_name: sub.billing_legal_name.clone(),
+                billing_giro: sub.billing_giro.clone(),
+                billing_email: sub.billing_email.clone(),
+            })
+        }
     }
 
     struct FakeIdem(Mutex<HashMap<String, serde_json::Value>>);
@@ -677,6 +764,10 @@ mod tests {
                 plan: "trial".to_owned(),
                 plan_status: "trialing".to_owned(),
                 billing_provider: None,
+                billing_rut: Some("76.123.456-0".to_owned()),
+                billing_legal_name: Some("OTEC Test SpA".to_owned()),
+                billing_giro: Some("Capacitación".to_owned()),
+                billing_email: Some("facturacion@otec.cl".to_owned()),
                 trial_starts_at: now - Duration::days(2),
                 trial_ends_at,
                 current_period_start: None,

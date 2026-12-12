@@ -11,6 +11,7 @@ pub mod reminders;
 pub mod self_assessment;
 pub mod sgc;
 pub mod surveys;
+pub mod team;
 
 use std::sync::Arc;
 use std::time::Duration;
