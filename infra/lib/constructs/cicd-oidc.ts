@@ -28,7 +28,7 @@ export class CicdOidcConstruct extends Construct {
       maxSessionDuration: cdk.Duration.hours(1),
       assumedBy: new iam.WebIdentityPrincipal(provider.openIdConnectProviderArn, {
         StringEquals: { 'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com' },
-        StringLike: { 'token.actions.githubusercontent.com:sub': `repo:${config.githubRepo}:*` },
+        StringLike: { 'token.actions.githubusercontent.com:sub': config.githubOidcSubs },
       }),
     });
 
@@ -56,8 +56,18 @@ export class CicdOidcConstruct extends Construct {
       resources: [arn('ssm', `parameter${sp}/*`), arn('ssm', 'parameter/cdk-bootstrap/*')],
     }));
     this.deployRole.addToPolicy(new iam.PolicyStatement({
+      actions: ['kms:Decrypt'],
+      resources: [`arn:${stack.partition}:kms:${stack.region}:${stack.account}:key/*`],
+      conditions: {
+        StringEquals: { 'kms:ViaService': `ssm.${stack.region}.amazonaws.com` },
+      },
+    }));
+    this.deployRole.addToPolicy(new iam.PolicyStatement({
       actions: ['cloudformation:DescribeStacks'],
-      resources: [arn('cloudformation', `stack/${prefix(config.stage)}*/*`)],
+      resources: [
+        arn('cloudformation', `stack/${prefix(config.stage)}*/*`),
+        arn('cloudformation', 'stack/CDKToolkit/*'),
+      ],
     }));
 
     new cdk.CfnOutput(this, 'DeployRoleArn', { value: this.deployRole.roleArn });

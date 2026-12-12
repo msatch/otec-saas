@@ -13,6 +13,7 @@ export interface EnvConfig {
   existingOidcProviderArn?: string;
   includeCicdOidc: boolean;
   githubRepo: string;
+  githubOidcSubs: string[];
   lambdaAssetPath: string;
   corsAllowedOrigins: string[];
 }
@@ -31,6 +32,11 @@ export function loadConfig(node: Node): EnvConfig {
   const existingOidcProviderArn = existingOidcRaw ? String(existingOidcRaw) : undefined;
   const includeCicdRaw = node.tryGetContext('includeCicdOidc');
   const includeCicdOidc = includeCicdRaw !== false && includeCicdRaw !== 'false';
+  const githubRepo = String(node.tryGetContext('githubRepo') ?? 'msatch/otec-saas');
+  const oidcSubsRaw = node.tryGetContext('githubOidcSubs');
+  const githubOidcSubs = oidcSubsRaw
+    ? String(oidcSubsRaw).split(',')
+    : [`repo:${githubRepo}:*`, 'repo:msatch@68572928/otec-saas@1491942463:*'];
   const cors = node.tryGetContext('corsAllowedOrigins');
   return {
     stage,
@@ -41,7 +47,8 @@ export function loadConfig(node: Node): EnvConfig {
     dbAllowedCidr,
     existingOidcProviderArn,
     includeCicdOidc,
-    githubRepo: String(node.tryGetContext('githubRepo') ?? 'msatch/otec-saas'),
+    githubRepo,
+    githubOidcSubs,
     lambdaAssetPath,
     corsAllowedOrigins: cors ? String(cors).split(',') : ['http://localhost:5173'],
   };

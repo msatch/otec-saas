@@ -81,6 +81,8 @@ jobs:
         env:
           EXISTING_OIDC_PROVIDER_ARN: ${{ vars.EXISTING_OIDC_PROVIDER_ARN }}
         run: npx cdk deploy otec-aldia-prod --require-approval never -c stage=prod
+      - name: Run database migrations
+        run: node scripts/migrate.mjs
 
   deploy-frontend:
     needs: deploy-infra-and-backend

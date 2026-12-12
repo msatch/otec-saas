@@ -105,7 +105,12 @@ test('cicd: OIDC role scoped to repo, supports existingOidcProviderArn (context 
       Statement: Match.arrayWith([
         Match.objectLike({
           Condition: Match.objectLike({
-            StringLike: { 'token.actions.githubusercontent.com:sub': 'repo:msatch/otec-saas:*' },
+            StringLike: {
+              'token.actions.githubusercontent.com:sub': [
+                'repo:msatch/otec-saas:*',
+                'repo:msatch@68572928/otec-saas@1491942463:*',
+              ],
+            },
           }),
         }),
       ]),
