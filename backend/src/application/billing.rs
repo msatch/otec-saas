@@ -290,9 +290,10 @@ impl BillingService {
         x_signature: Option<&str>,
         x_request_id: Option<&str>,
     ) -> PortResult<WebhookAck> {
-        let payload: MercadoPagoWebhookPayload = serde_json::from_slice(raw_body).map_err(|_| {
-            PortError::Validation("Payload JSON de Mercado Pago inválido".to_owned())
-        })?;
+        let payload: MercadoPagoWebhookPayload =
+            serde_json::from_slice(raw_body).map_err(|_| {
+                PortError::Validation("Payload JSON de Mercado Pago inválido".to_owned())
+            })?;
 
         if !verify_mercado_pago_signature(
             &self.cfg.mercado_pago_webhook_secret,
@@ -440,8 +441,8 @@ impl BillingService {
         }
 
         let amount_uf = tier.map(PlanTier::price_uf);
-        let resolved_clp = amount_clp
-            .or_else(|| amount_uf.map(|uf| uf_to_clp(uf, self.cfg.uf_clp_rate)));
+        let resolved_clp =
+            amount_clp.or_else(|| amount_uf.map(|uf| uf_to_clp(uf, self.cfg.uf_clp_rate)));
 
         let mutation = RecordBillingMutation {
             organization_id,

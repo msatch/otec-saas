@@ -607,7 +607,13 @@ mod tests {
         let sig = hmac_sha256_hex(secret, raw);
 
         assert!(verify_flow_signature(secret, raw, Some(&sig), &[], None));
-        assert!(!verify_flow_signature(secret, b"tampered", Some(&sig), &[], None));
+        assert!(!verify_flow_signature(
+            secret,
+            b"tampered",
+            Some(&sig),
+            &[],
+            None
+        ));
         assert!(!verify_flow_signature("", raw, Some(&sig), &[], None));
 
         // Canonical body `s` field fallback
@@ -619,8 +625,20 @@ mod tests {
         let canonical = flow_canonical_string(&fields);
         assert_eq!(canonical, "event_idevt_1planbasestatuspaid");
         let s_sig = hmac_sha256_hex(secret, canonical.as_bytes());
-        assert!(verify_flow_signature(secret, raw, None, &fields, Some(&s_sig)));
-        assert!(!verify_flow_signature(secret, raw, None, &fields, Some("deadbeef")));
+        assert!(verify_flow_signature(
+            secret,
+            raw,
+            None,
+            &fields,
+            Some(&s_sig)
+        ));
+        assert!(!verify_flow_signature(
+            secret,
+            raw,
+            None,
+            &fields,
+            Some("deadbeef")
+        ));
     }
 
     #[test]

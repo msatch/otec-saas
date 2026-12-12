@@ -189,10 +189,7 @@ pub(crate) async fn compute_kpi_summary_in_tx(
                 }
             };
             KpiItem {
-                metric_key: obj
-                    .metric_key
-                    .clone()
-                    .unwrap_or_else(|| obj.id.to_string()),
+                metric_key: obj.metric_key.clone().unwrap_or_else(|| obj.id.to_string()),
                 name: obj.name.clone(),
                 actual_value: obj.current_value,
                 target_value: obj.target_value,

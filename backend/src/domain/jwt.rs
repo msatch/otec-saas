@@ -142,9 +142,7 @@ pub fn base64url_decode(input: &str) -> Result<Vec<u8>, JwtError> {
 fn audience_matches(aud: Option<&serde_json::Value>, expected: &str) -> bool {
     match aud {
         Some(serde_json::Value::String(s)) => s == expected,
-        Some(serde_json::Value::Array(arr)) => {
-            arr.iter().any(|v| v.as_str() == Some(expected))
-        }
+        Some(serde_json::Value::Array(arr)) => arr.iter().any(|v| v.as_str() == Some(expected)),
         _ => false,
     }
 }
@@ -297,7 +295,13 @@ mod tests {
 
         // Empty secret -> SecretNotConfigured
         assert_eq!(
-            verify_hs256_jwt(&tok, "", "https://auth.otecaldia.cl", "otec-api", 1_800_000_050),
+            verify_hs256_jwt(
+                &tok,
+                "",
+                "https://auth.otecaldia.cl",
+                "otec-api",
+                1_800_000_050
+            ),
             Err(JwtError::SecretNotConfigured)
         );
         // Wrong secret -> InvalidSignature

@@ -203,7 +203,10 @@ pub fn render_self_assessment_pdf(data: &SelfAssessmentPdfData<'_>) -> Vec<u8> {
     };
     let meta_lines = [
         format!("OTEC: {}   |   RUT: {}", data.otec_name, data.rut_formatted),
-        format!("Contacto: {}   |   Email: {}", data.contact_name, data.email),
+        format!(
+            "Contacto: {}   |   Email: {}",
+            data.contact_name, data.email
+        ),
         format!("Modalidades declaradas: {modalities_display}"),
     ];
     for line in &meta_lines {
@@ -271,7 +274,14 @@ pub fn render_self_assessment_pdf(data: &SelfAssessmentPdfData<'_>) -> Vec<u8> {
             "0.12 0.16 0.23",
             &format!("{} / {}", cs.score, cs.max_score),
         );
-        pb.draw_text(425, pb.y, "F2", 9, "0.12 0.16 0.23", &format!("{}%", cs.pct));
+        pb.draw_text(
+            425,
+            pb.y,
+            "F2",
+            9,
+            "0.12 0.16 0.23",
+            &format!("{}%", cs.pct),
+        );
         pb.draw_text(500, pb.y, "F2", 9, st_rgb, st_label);
         pb.draw_line(48, pb.y - 5, 547, pb.y - 5, "0.90 0.92 0.95");
         pb.y -= 18;
@@ -443,10 +453,7 @@ pub fn render_audit_export_summary_pdf(
         "F2",
         14,
         "0.06 0.09 0.16",
-        &format!(
-            "Semáforo NCh 2728: {} / 100 ({badge_text})",
-            report.score
-        ),
+        &format!("Semáforo NCh 2728: {} / 100 ({badge_text})", report.score),
     );
     pb.draw_text(
         68,
@@ -666,7 +673,10 @@ mod tests {
 
         let pdf_a = render_self_assessment_pdf(&input);
         let pdf_b = render_self_assessment_pdf(&input);
-        assert_eq!(pdf_a, pdf_b, "PDF output must be byte-for-byte deterministic");
+        assert_eq!(
+            pdf_a, pdf_b,
+            "PDF output must be byte-for-byte deterministic"
+        );
 
         assert!(pdf_a.starts_with(b"%PDF-1.4\n"));
         assert!(pdf_a.ends_with(b"%%EOF\n"));

@@ -259,12 +259,7 @@ mod tests {
             Ok(format!("https://s3.local/put/{key}"))
         }
 
-        async fn presign_get(
-            &self,
-            org_id: Uuid,
-            key: &str,
-            _ttl: Duration,
-        ) -> PortResult<String> {
+        async fn presign_get(&self, org_id: Uuid, key: &str, _ttl: Duration) -> PortResult<String> {
             crate::adapters::s3::validate_key(org_id, key)?;
             Ok(format!("https://s3.local/get/{key}"))
         }

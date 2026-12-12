@@ -156,7 +156,12 @@ impl SelfAssessmentService {
                 let idem_hash = hash_token(idem_key);
                 let token = match self
                     .idempotency
-                    .try_claim("self_assessment", &idem_hash, &json!({}), LEAD_IDEM_TTL_SECS)
+                    .try_claim(
+                        "self_assessment",
+                        &idem_hash,
+                        &json!({}),
+                        LEAD_IDEM_TTL_SECS,
+                    )
                     .await?
                 {
                     IdempotencyClaim::AlreadyExists(Some(v)) => v
@@ -183,8 +188,8 @@ impl SelfAssessmentService {
             .map_err(|e| PortError::Internal(e.to_string()))?;
         let clause_scores_json = serde_json::to_value(&scored.clause_scores)
             .map_err(|e| PortError::Internal(e.to_string()))?;
-        let gaps_json = serde_json::to_value(&scored.gaps)
-            .map_err(|e| PortError::Internal(e.to_string()))?;
+        let gaps_json =
+            serde_json::to_value(&scored.gaps).map_err(|e| PortError::Internal(e.to_string()))?;
 
         let new_lead = NewSelfAssessmentLead {
             otec_name,
@@ -210,7 +215,12 @@ impl SelfAssessmentService {
                     let idem_hash = hash_token(idem_key);
                     let token = match self
                         .idempotency
-                        .try_claim("self_assessment", &idem_hash, &json!({}), LEAD_IDEM_TTL_SECS)
+                        .try_claim(
+                            "self_assessment",
+                            &idem_hash,
+                            &json!({}),
+                            LEAD_IDEM_TTL_SECS,
+                        )
                         .await?
                     {
                         IdempotencyClaim::AlreadyExists(Some(v)) => v

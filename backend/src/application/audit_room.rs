@@ -81,7 +81,10 @@ impl AuditRoomService {
         year: Option<i16>,
     ) -> PortResult<ReadinessReport> {
         let y = year.unwrap_or_else(|| Utc::now().year() as i16);
-        if let Ok(Some(cached)) = self.readiness_cache.get(ctx.organization_id, i32::from(y)).await
+        if let Ok(Some(cached)) = self
+            .readiness_cache
+            .get(ctx.organization_id, i32::from(y))
+            .await
         {
             return Ok(cached);
         }
@@ -104,7 +107,9 @@ impl AuditRoomService {
         ctx: &TenantContext,
         year: Option<i16>,
     ) -> PortResult<(String, Vec<u8>)> {
-        self.plan_gate.check(ctx, PlanAction::AnnualZipExport).await?;
+        self.plan_gate
+            .check(ctx, PlanAction::AnnualZipExport)
+            .await?;
 
         let y = year.unwrap_or_else(|| Utc::now().year() as i16);
         let report = self.get_readiness(ctx, Some(y)).await?;
@@ -236,7 +241,9 @@ impl AuditRoomService {
         ctx: &TenantContext,
         input: CreateAuditRoomInput,
     ) -> PortResult<CreatedAuditRoom> {
-        self.plan_gate.check(ctx, PlanAction::CreateAuditRoom).await?;
+        self.plan_gate
+            .check(ctx, PlanAction::CreateAuditRoom)
+            .await?;
         let pin = input.pin.trim();
         if pin.len() != 6 || !pin.chars().all(|c| c.is_ascii_digit()) {
             return Err(PortError::Validation(

@@ -148,8 +148,7 @@ mod tests {
         // Verify EOCD at the end (last 22 bytes)
         let eocd_start = zip_a.len() - 22;
         assert_eq!(&zip_a[eocd_start..eocd_start + 4], b"PK\x05\x06");
-        let total_entries =
-            u16::from_le_bytes([zip_a[eocd_start + 10], zip_a[eocd_start + 11]]);
+        let total_entries = u16::from_le_bytes([zip_a[eocd_start + 10], zip_a[eocd_start + 11]]);
         assert_eq!(total_entries, 2);
         let cd_offset = u32::from_le_bytes([
             zip_a[eocd_start + 16],

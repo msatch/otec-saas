@@ -45,13 +45,12 @@ impl ReminderRepository for PgReminderRepository {
             .await
             .map_err(db_err)?;
 
-        let org_row = sqlx::query(
-            "SELECT legal_name, next_audit_date FROM organizations WHERE id = $1",
-        )
-        .bind(organization_id)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(db_err)?;
+        let org_row =
+            sqlx::query("SELECT legal_name, next_audit_date FROM organizations WHERE id = $1")
+                .bind(organization_id)
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(db_err)?;
         let legal_name: String = org_row.get("legal_name");
         let next_audit_date: Option<NaiveDate> = org_row.get("next_audit_date");
 

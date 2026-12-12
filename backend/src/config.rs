@@ -210,7 +210,10 @@ mod tests {
             "super-mp-secret".into(),
         );
         p.insert("billing/uf-clp-rate".into(), "39000".into());
-        p.insert("app/public-base-url".into(), "https://app.otecaldia.cl".into());
+        p.insert(
+            "app/public-base-url".into(),
+            "https://app.otecaldia.cl".into(),
+        );
         let c = AppConfig::from_parameters(&p, false).unwrap();
         assert_eq!(c.billing_uf_clp_rate, 39_000);
         assert_eq!(c.public_base_url, "https://app.otecaldia.cl");

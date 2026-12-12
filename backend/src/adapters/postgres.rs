@@ -133,14 +133,13 @@ impl OrganizationRepository for PgRepository {
             .execute(&mut *tx)
             .await
             .map_err(db_err)?;
-        let row = sqlx::query(
-            "SELECT role FROM memberships WHERE user_id = $1 AND organization_id = $2",
-        )
-        .bind(user_id)
-        .bind(organization_id)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(db_err)?;
+        let row =
+            sqlx::query("SELECT role FROM memberships WHERE user_id = $1 AND organization_id = $2")
+                .bind(user_id)
+                .bind(organization_id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(db_err)?;
         tx.commit().await.map_err(db_err)?;
 
         let Some(row) = row else {

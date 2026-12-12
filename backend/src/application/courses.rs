@@ -246,7 +246,9 @@ impl CourseOpsService {
         if !ctx.can_write() {
             return Err(PortError::Forbidden);
         }
-        self.plan_gate.check(ctx, PlanAction::CreateCourseRun).await?;
+        self.plan_gate
+            .check(ctx, PlanAction::CreateCourseRun)
+            .await?;
         if let Some(ends) = input.ends_on {
             if ends < input.starts_on {
                 return Err(PortError::Validation(
@@ -322,7 +324,10 @@ impl CourseOpsService {
             None => None,
         };
         let participants = self.ops_repo.list_participants(ctx, run_id).await?;
-        let passed_count = participants.iter().filter(|p| p.passed == Some(true)).count() as i64;
+        let passed_count = participants
+            .iter()
+            .filter(|p| p.passed == Some(true))
+            .count() as i64;
         let survey_response_count = self.extras.count_participant_surveys(ctx, run_id).await?;
         let relator_warning = relator_warning_for(relator.as_ref());
         let checklist = compute_clause8_checklist(
