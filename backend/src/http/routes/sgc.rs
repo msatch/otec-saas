@@ -105,13 +105,11 @@ async fn new_document_version(
     Path(id): Path<Uuid>,
     input: Option<Json<UpdateSgcDocumentInput>>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    let body = input
-        .map(|Json(v)| v)
-        .unwrap_or(UpdateSgcDocumentInput {
-            title: None,
-            content_md: None,
-            storage_key: None,
-        });
+    let body = input.map(|Json(v)| v).unwrap_or(UpdateSgcDocumentInput {
+        title: None,
+        content_md: None,
+        storage_key: None,
+    });
     let doc = s.sgc.new_document_version(&ctx, id, body).await?;
     Ok((StatusCode::CREATED, Json(json!({ "data": doc }))))
 }
@@ -128,10 +126,7 @@ pub fn router() -> Router<Arc<AppState>> {
             get(list_documents).post(create_document),
         )
         .route("/api/v1/sgc/documents/{id}", put(update_document))
-        .route(
-            "/api/v1/sgc/documents/{id}/approve",
-            post(approve_document),
-        )
+        .route("/api/v1/sgc/documents/{id}/approve", post(approve_document))
         .route(
             "/api/v1/sgc/documents/{id}/new-version",
             post(new_document_version),

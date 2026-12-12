@@ -6,9 +6,7 @@ use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, Salt
 use argon2::Argon2;
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 
-use super::entities::{
-    Clause8Checklist, ReadinessClauseStatus, ReadinessGap, ReadinessReport,
-};
+use super::entities::{Clause8Checklist, ReadinessClauseStatus, ReadinessGap, ReadinessReport};
 
 /// Computes relator competency status per `specs/03-relators-suppliers.md`:
 /// - `docs_pendientes`: missing CV, degrees, or contract
@@ -502,8 +500,9 @@ mod tests {
             today
         )
         .is_ok());
-        assert!(validate_capa_transition("pending_efficacy", "closed", None, Some(""), today)
-            .is_err());
+        assert!(
+            validate_capa_transition("pending_efficacy", "closed", None, Some(""), today).is_err()
+        );
         assert!(validate_capa_transition(
             "pending_efficacy",
             "closed",

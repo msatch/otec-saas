@@ -8,15 +8,15 @@ use uuid::Uuid;
 
 use crate::domain::audit::AuditEvent;
 use crate::domain::entities::{
-    AuditRoom, BulkParticipantRow, CompleteOnboardingInput, Course, CourseRun, CreateAuditRoomInput,
-    CreateCapaInput, CreateCourseRunInput, CreateEvaluationInput, CreateInternalAuditInput,
-    CreateRelatorInput, CreateSgcDocumentInput, CreateSupplierInput, Evaluation, InternalAudit,
-    KpiSummary, ListQuery, ManagementReview, NewCourse, NonConformity, Organization,
-    OrganizationProfile, Participant, QualityObjective, Relator, SgcDocument, SubmitComplaintInput,
-    Supplier, TokenRecord, UpdateCapaInput, UpdateCourseInput, UpdateCourseRunInput,
-    UpdateInternalAuditInput, UpdateManagementReviewInput, UpdateOrganizationInput,
-    UpdateParticipantInput, UpdateQualityObjectiveInput, UpdateRelatorInput,
-    UpdateSgcDocumentInput, UpdateSupplierInput,
+    AuditRoom, BulkParticipantRow, CompleteOnboardingInput, Course, CourseRun,
+    CreateAuditRoomInput, CreateCapaInput, CreateCourseRunInput, CreateEvaluationInput,
+    CreateInternalAuditInput, CreateRelatorInput, CreateSgcDocumentInput, CreateSupplierInput,
+    Evaluation, InternalAudit, KpiSummary, ListQuery, ManagementReview, NewCourse, NonConformity,
+    Organization, OrganizationProfile, Participant, QualityObjective, Relator, SgcDocument,
+    SubmitComplaintInput, Supplier, TokenRecord, UpdateCapaInput, UpdateCourseInput,
+    UpdateCourseRunInput, UpdateInternalAuditInput, UpdateManagementReviewInput,
+    UpdateOrganizationInput, UpdateParticipantInput, UpdateQualityObjectiveInput,
+    UpdateRelatorInput, UpdateSgcDocumentInput, UpdateSupplierInput,
 };
 use crate::domain::nch2728::ReadinessScore;
 use crate::domain::tenant::TenantContext;
@@ -124,7 +124,10 @@ pub trait CourseRepository: Send + Sync {
 /// Module 1: Organization profile, Onboarding & SGC Lista Maestra.
 #[async_trait]
 pub trait SgcRepository: Send + Sync {
-    async fn get_current_organization(&self, ctx: &TenantContext) -> PortResult<OrganizationProfile>;
+    async fn get_current_organization(
+        &self,
+        ctx: &TenantContext,
+    ) -> PortResult<OrganizationProfile>;
     async fn update_organization(
         &self,
         ctx: &TenantContext,
@@ -171,7 +174,8 @@ pub trait CourseOpsRepository: Send + Sync {
         course_id: Uuid,
         input: &UpdateCourseInput,
     ) -> PortResult<Course>;
-    async fn list_runs(&self, ctx: &TenantContext, query: &ListQuery) -> PortResult<Vec<CourseRun>>;
+    async fn list_runs(&self, ctx: &TenantContext, query: &ListQuery)
+        -> PortResult<Vec<CourseRun>>;
     async fn create_run(
         &self,
         ctx: &TenantContext,

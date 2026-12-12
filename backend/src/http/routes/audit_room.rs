@@ -34,10 +34,7 @@ async fn get_readiness(
     Ok(Json(json!({ "data": report })))
 }
 
-async fn list_audit_rooms(
-    State(s): Shared,
-    Tenant(ctx): Tenant,
-) -> Result<Json<Value>, ApiError> {
+async fn list_audit_rooms(State(s): Shared, Tenant(ctx): Tenant) -> Result<Json<Value>, ApiError> {
     let rooms = s.audit_room.list_audit_rooms(&ctx).await?;
     Ok(Json(json!({ "data": rooms })))
 }

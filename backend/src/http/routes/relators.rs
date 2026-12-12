@@ -88,7 +88,10 @@ async fn create_relator_evaluation(
     Path(id): Path<Uuid>,
     Json(input): Json<CreateEvaluationInput>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    let eval = s.relators.create_relator_evaluation(&ctx, id, input).await?;
+    let eval = s
+        .relators
+        .create_relator_evaluation(&ctx, id, input)
+        .await?;
     Ok((StatusCode::CREATED, Json(json!({ "data": eval }))))
 }
 
@@ -178,7 +181,10 @@ async fn complete_public_upload(
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/api/v1/relators", get(list_relators).post(create_relator))
-        .route("/api/v1/relators/{id}", get(get_relator).put(update_relator))
+        .route(
+            "/api/v1/relators/{id}",
+            get(get_relator).put(update_relator),
+        )
         .route(
             "/api/v1/relators/{id}/upload-link",
             post(create_upload_link),
@@ -196,10 +202,7 @@ pub fn router() -> Router<Arc<AppState>> {
             "/api/v1/suppliers/{id}/evaluations",
             get(list_supplier_evaluations).post(create_supplier_evaluation),
         )
-        .route(
-            "/api/public/relator-upload/{token}",
-            get(get_public_portal),
-        )
+        .route("/api/public/relator-upload/{token}", get(get_public_portal))
         .route(
             "/api/public/relator-upload/{token}/presign",
             post(presign_public_upload),

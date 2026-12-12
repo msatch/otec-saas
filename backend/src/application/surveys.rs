@@ -178,7 +178,8 @@ impl SurveyKpiService {
         let run_id = Uuid::parse_str(&record.subject_id)
             .map_err(|_| PortError::Internal("invalid course_run_id in token".to_owned()))?;
 
-        let (overall_score, relator_score) = parse_and_validate_scores(respondent_type, &input.scores)?;
+        let (overall_score, relator_score) =
+            parse_and_validate_scores(respondent_type, &input.scores)?;
 
         let normalized_rut = match input.participant_rut.as_deref().map(str::trim) {
             Some(r) if !r.is_empty() => Some(
@@ -515,7 +516,10 @@ mod tests {
             Ok(self.unlock_code.clone())
         }
 
-        async fn get_complaint_org_by_slug(&self, org_slug: &str) -> PortResult<ComplaintPublicOrg> {
+        async fn get_complaint_org_by_slug(
+            &self,
+            org_slug: &str,
+        ) -> PortResult<ComplaintPublicOrg> {
             Ok(ComplaintPublicOrg {
                 slug: org_slug.to_owned(),
                 legal_name: "OTEC Demo SpA".to_owned(),

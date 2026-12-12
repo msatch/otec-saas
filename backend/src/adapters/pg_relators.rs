@@ -258,9 +258,7 @@ impl RelatorSupplierRepository for PgRelatorSupplierRepository {
         let actor_id = ctx.user_id;
         let stype = subject_type.to_owned();
         let input = input.clone();
-        let form_json = input
-            .form_json
-            .unwrap_or_else(|| serde_json::json!({}));
+        let form_json = input.form_json.unwrap_or_else(|| serde_json::json!({}));
         with_tenant_tx(&self.pool, ctx, move |conn| {
             Box::pin(async move {
                 let survey_avg: Option<f64> = if stype == "relator" {

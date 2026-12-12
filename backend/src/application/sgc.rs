@@ -304,7 +304,10 @@ mod tests {
 
     #[async_trait]
     impl SgcRepository for FakeSgcRepo {
-        async fn get_current_organization(&self, _: &TenantContext) -> PortResult<OrganizationProfile> {
+        async fn get_current_organization(
+            &self,
+            _: &TenantContext,
+        ) -> PortResult<OrganizationProfile> {
             Ok(self.org.lock().unwrap().clone())
         }
 

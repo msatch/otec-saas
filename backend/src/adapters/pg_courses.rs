@@ -153,7 +153,11 @@ impl CourseOpsRepository for PgCourseOpsRepository {
         .await
     }
 
-    async fn list_runs(&self, ctx: &TenantContext, query: &ListQuery) -> PortResult<Vec<CourseRun>> {
+    async fn list_runs(
+        &self,
+        ctx: &TenantContext,
+        query: &ListQuery,
+    ) -> PortResult<Vec<CourseRun>> {
         let org_id = ctx.organization_id;
         let limit = query.normalized_limit();
         let offset = query.normalized_offset();
@@ -484,7 +488,11 @@ impl CourseOpsRepository for PgCourseOpsRepository {
 
 #[async_trait]
 impl CourseExtras for PgCourseOpsRepository {
-    async fn count_participant_surveys(&self, ctx: &TenantContext, run_id: Uuid) -> PortResult<i64> {
+    async fn count_participant_surveys(
+        &self,
+        ctx: &TenantContext,
+        run_id: Uuid,
+    ) -> PortResult<i64> {
         let org_id = ctx.organization_id;
         with_tenant_tx(&self.pool, ctx, move |conn| {
             Box::pin(async move {

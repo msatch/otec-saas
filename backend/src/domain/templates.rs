@@ -53,7 +53,9 @@ pub fn generate_starter_sgc_documents(
         risks.push("- **SENCE / Franquicia Tributaria:** Rechazo de liquidación por asistencia LCE/SIRA incompleta o Código SENCE vencido.");
     }
     if risks.is_empty() {
-        risks.push("- **Operación general:** Incumplimiento de programa o carpeta de curso incompleta.");
+        risks.push(
+            "- **Operación general:** Incumplimiento de programa o carpeta de curso incompleta.",
+        );
     }
     let risks_md = risks.join("\n");
 

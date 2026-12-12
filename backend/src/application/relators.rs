@@ -150,8 +150,7 @@ impl RelatorSupplierService {
         if record.kind != TokenKind::RelatorUpload {
             return Err(PortError::NotFound);
         }
-        let relator_id =
-            Uuid::parse_str(&record.subject_id).map_err(|_| PortError::NotFound)?;
+        let relator_id = Uuid::parse_str(&record.subject_id).map_err(|_| PortError::NotFound)?;
         Ok((record.organization_id, relator_id))
     }
 
@@ -326,10 +325,7 @@ impl RelatorSupplierService {
                 "doc_type debe ser cv, degrees, contract o reuf".to_owned(),
             ));
         }
-        if !matches!(
-            content_type,
-            "application/pdf" | "image/png" | "image/jpeg"
-        ) {
+        if !matches!(content_type, "application/pdf" | "image/png" | "image/jpeg") {
             return Err(PortError::Validation(
                 "Tipo de archivo permitido: PDF, PNG o JPG".to_owned(),
             ));
@@ -519,7 +515,13 @@ mod tests {
     struct FakeEvidence;
     #[async_trait]
     impl EvidenceStorage for FakeEvidence {
-        async fn presign_put(&self, _: Uuid, k: &str, _: &str, _: StdDuration) -> PortResult<String> {
+        async fn presign_put(
+            &self,
+            _: Uuid,
+            k: &str,
+            _: &str,
+            _: StdDuration,
+        ) -> PortResult<String> {
             Ok(format!("https://s3.local/{k}"))
         }
         async fn presign_get(&self, _: Uuid, k: &str, _: StdDuration) -> PortResult<String> {
@@ -539,13 +541,27 @@ mod tests {
         async fn get_relator(&self, _: &TenantContext, _: Uuid) -> PortResult<Relator> {
             Ok(self.relator.lock().unwrap().clone())
         }
-        async fn create_relator(&self, _: &TenantContext, _: &CreateRelatorInput) -> PortResult<Relator> {
+        async fn create_relator(
+            &self,
+            _: &TenantContext,
+            _: &CreateRelatorInput,
+        ) -> PortResult<Relator> {
             Ok(self.relator.lock().unwrap().clone())
         }
-        async fn update_relator(&self, _: &TenantContext, _: Uuid, _: &UpdateRelatorInput) -> PortResult<Relator> {
+        async fn update_relator(
+            &self,
+            _: &TenantContext,
+            _: Uuid,
+            _: &UpdateRelatorInput,
+        ) -> PortResult<Relator> {
             Ok(self.relator.lock().unwrap().clone())
         }
-        async fn list_evaluations(&self, _: &TenantContext, _: &str, _: Uuid) -> PortResult<Vec<Evaluation>> {
+        async fn list_evaluations(
+            &self,
+            _: &TenantContext,
+            _: &str,
+            _: Uuid,
+        ) -> PortResult<Vec<Evaluation>> {
             Ok(vec![])
         }
         async fn create_evaluation(
@@ -580,20 +596,38 @@ mod tests {
         async fn list_suppliers(&self, _: &TenantContext) -> PortResult<Vec<Supplier>> {
             Ok(vec![])
         }
-        async fn create_supplier(&self, _: &TenantContext, _: &CreateSupplierInput) -> PortResult<Supplier> {
+        async fn create_supplier(
+            &self,
+            _: &TenantContext,
+            _: &CreateSupplierInput,
+        ) -> PortResult<Supplier> {
             Err(PortError::NotFound)
         }
-        async fn update_supplier(&self, _: &TenantContext, _: Uuid, _: &UpdateSupplierInput) -> PortResult<Supplier> {
+        async fn update_supplier(
+            &self,
+            _: &TenantContext,
+            _: Uuid,
+            _: &UpdateSupplierInput,
+        ) -> PortResult<Supplier> {
             Err(PortError::NotFound)
         }
     }
 
     #[async_trait]
     impl RelatorExtras for FakeRelatorStore {
-        async fn computed_survey_avg(&self, _: &TenantContext, _: Uuid, _: i32) -> PortResult<Option<f64>> {
+        async fn computed_survey_avg(
+            &self,
+            _: &TenantContext,
+            _: Uuid,
+            _: i32,
+        ) -> PortResult<Option<f64>> {
             Ok(Some(4.8))
         }
-        async fn get_public_relator_portal(&self, _: Uuid, _: Uuid) -> PortResult<RelatorPublicPortalInfo> {
+        async fn get_public_relator_portal(
+            &self,
+            _: Uuid,
+            _: Uuid,
+        ) -> PortResult<RelatorPublicPortalInfo> {
             let r = self.relator.lock().unwrap();
             Ok(RelatorPublicPortalInfo {
                 otec_name: "Demo OTEC".to_owned(),

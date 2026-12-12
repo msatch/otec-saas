@@ -72,7 +72,10 @@ impl PgSgcRepository {
 
 #[async_trait]
 impl SgcRepository for PgSgcRepository {
-    async fn get_current_organization(&self, ctx: &TenantContext) -> PortResult<OrganizationProfile> {
+    async fn get_current_organization(
+        &self,
+        ctx: &TenantContext,
+    ) -> PortResult<OrganizationProfile> {
         let org_id = ctx.organization_id;
         with_tenant_tx(&self.pool, ctx, move |conn| {
             Box::pin(async move {

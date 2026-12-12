@@ -171,7 +171,10 @@ impl CapaService {
         Ok(closed)
     }
 
-    pub async fn list_internal_audits(&self, ctx: &TenantContext) -> PortResult<Vec<InternalAudit>> {
+    pub async fn list_internal_audits(
+        &self,
+        ctx: &TenantContext,
+    ) -> PortResult<Vec<InternalAudit>> {
         self.repo.list_internal_audits(ctx).await
     }
 
@@ -224,8 +227,9 @@ impl CapaService {
         finding_id: &str,
     ) -> PortResult<NonConformity> {
         let audit = self.ext.get_internal_audit(ctx, audit_id).await?;
-        let mut findings: Vec<InternalAuditFinding> = serde_json::from_value(audit.findings.clone())
-            .map_err(|e| PortError::Internal(format!("invalid findings json: {e}")))?;
+        let mut findings: Vec<InternalAuditFinding> =
+            serde_json::from_value(audit.findings.clone())
+                .map_err(|e| PortError::Internal(format!("invalid findings json: {e}")))?;
 
         let idx = findings
             .iter()
@@ -416,7 +420,10 @@ mod tests {
             c.resolved_at = Some(Utc::now());
             Ok(c.clone())
         }
-        async fn list_internal_audits(&self, _ctx: &TenantContext) -> PortResult<Vec<InternalAudit>> {
+        async fn list_internal_audits(
+            &self,
+            _ctx: &TenantContext,
+        ) -> PortResult<Vec<InternalAudit>> {
             Ok(vec![])
         }
         async fn create_internal_audit(

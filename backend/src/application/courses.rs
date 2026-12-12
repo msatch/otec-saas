@@ -32,7 +32,8 @@ const PRESIGN_TTL: StdDuration = StdDuration::from_secs(300);
 /// Auxiliary read queries for Clause 8 checklist & public diploma verification.
 #[async_trait]
 pub trait CourseExtras: Send + Sync {
-    async fn count_participant_surveys(&self, ctx: &TenantContext, run_id: Uuid) -> PortResult<i64>;
+    async fn count_participant_surveys(&self, ctx: &TenantContext, run_id: Uuid)
+        -> PortResult<i64>;
     async fn get_diploma_verification(
         &self,
         organization_id: Uuid,
@@ -81,8 +82,9 @@ pub fn relator_warning_for(relator: Option<&Relator>) -> Option<RelatorWarning> 
     Some(RelatorWarning {
         code: "RELATOR_NOT_HABILITADO".to_owned(),
         status: r.status.clone(),
-        message: "El relator asignado tiene documentos pendientes o evaluación vencida (Cláusula 7)."
-            .to_owned(),
+        message:
+            "El relator asignado tiene documentos pendientes o evaluación vencida (Cláusula 7)."
+                .to_owned(),
     })
 }
 
@@ -129,8 +131,7 @@ fn is_participant_eligible(p: &Participant) -> bool {
         Some(true) => true,
         Some(false) => false,
         None => {
-            p.attendance_pct.is_some_and(|a| a >= 75.0)
-                && p.final_grade.is_none_or(|g| g >= 4.0)
+            p.attendance_pct.is_some_and(|a| a >= 75.0) && p.final_grade.is_none_or(|g| g >= 4.0)
         }
     }
 }
@@ -651,7 +652,13 @@ mod tests {
     struct FakeEvidence;
     #[async_trait]
     impl EvidenceStorage for FakeEvidence {
-        async fn presign_put(&self, _: Uuid, k: &str, _: &str, _: StdDuration) -> PortResult<String> {
+        async fn presign_put(
+            &self,
+            _: Uuid,
+            k: &str,
+            _: &str,
+            _: StdDuration,
+        ) -> PortResult<String> {
             Ok(format!("https://s3.local/{k}"))
         }
         async fn presign_get(&self, _: Uuid, k: &str, _: StdDuration) -> PortResult<String> {
@@ -662,28 +669,59 @@ mod tests {
     struct FakeSgc(OrganizationProfile);
     #[async_trait]
     impl SgcRepository for FakeSgc {
-        async fn get_current_organization(&self, _: &TenantContext) -> PortResult<OrganizationProfile> {
+        async fn get_current_organization(
+            &self,
+            _: &TenantContext,
+        ) -> PortResult<OrganizationProfile> {
             Ok(self.0.clone())
         }
-        async fn update_organization(&self, _: &TenantContext, _: &UpdateOrganizationInput) -> PortResult<OrganizationProfile> {
+        async fn update_organization(
+            &self,
+            _: &TenantContext,
+            _: &UpdateOrganizationInput,
+        ) -> PortResult<OrganizationProfile> {
             Ok(self.0.clone())
         }
-        async fn complete_onboarding(&self, _: &TenantContext, _: &CompleteOnboardingInput) -> PortResult<(OrganizationProfile, usize, usize)> {
+        async fn complete_onboarding(
+            &self,
+            _: &TenantContext,
+            _: &CompleteOnboardingInput,
+        ) -> PortResult<(OrganizationProfile, usize, usize)> {
             Ok((self.0.clone(), 0, 0))
         }
-        async fn list_documents(&self, _: &TenantContext, _: Option<i16>, _: Option<&str>, _: bool) -> PortResult<Vec<SgcDocument>> {
+        async fn list_documents(
+            &self,
+            _: &TenantContext,
+            _: Option<i16>,
+            _: Option<&str>,
+            _: bool,
+        ) -> PortResult<Vec<SgcDocument>> {
             Ok(vec![])
         }
-        async fn create_document(&self, _: &TenantContext, _: &CreateSgcDocumentInput) -> PortResult<SgcDocument> {
+        async fn create_document(
+            &self,
+            _: &TenantContext,
+            _: &CreateSgcDocumentInput,
+        ) -> PortResult<SgcDocument> {
             Err(PortError::NotFound)
         }
-        async fn update_document(&self, _: &TenantContext, _: Uuid, _: &UpdateSgcDocumentInput) -> PortResult<SgcDocument> {
+        async fn update_document(
+            &self,
+            _: &TenantContext,
+            _: Uuid,
+            _: &UpdateSgcDocumentInput,
+        ) -> PortResult<SgcDocument> {
             Err(PortError::NotFound)
         }
         async fn approve_document(&self, _: &TenantContext, _: Uuid) -> PortResult<SgcDocument> {
             Err(PortError::NotFound)
         }
-        async fn new_document_version(&self, _: &TenantContext, _: Uuid, _: &UpdateSgcDocumentInput) -> PortResult<SgcDocument> {
+        async fn new_document_version(
+            &self,
+            _: &TenantContext,
+            _: Uuid,
+            _: &UpdateSgcDocumentInput,
+        ) -> PortResult<SgcDocument> {
             Err(PortError::NotFound)
         }
     }
@@ -697,25 +735,54 @@ mod tests {
         async fn get_relator(&self, _: &TenantContext, _: Uuid) -> PortResult<Relator> {
             self.0.clone().ok_or(PortError::NotFound)
         }
-        async fn create_relator(&self, _: &TenantContext, _: &CreateRelatorInput) -> PortResult<Relator> {
+        async fn create_relator(
+            &self,
+            _: &TenantContext,
+            _: &CreateRelatorInput,
+        ) -> PortResult<Relator> {
             Err(PortError::NotFound)
         }
-        async fn update_relator(&self, _: &TenantContext, _: Uuid, _: &UpdateRelatorInput) -> PortResult<Relator> {
+        async fn update_relator(
+            &self,
+            _: &TenantContext,
+            _: Uuid,
+            _: &UpdateRelatorInput,
+        ) -> PortResult<Relator> {
             Err(PortError::NotFound)
         }
-        async fn list_evaluations(&self, _: &TenantContext, _: &str, _: Uuid) -> PortResult<Vec<Evaluation>> {
+        async fn list_evaluations(
+            &self,
+            _: &TenantContext,
+            _: &str,
+            _: Uuid,
+        ) -> PortResult<Vec<Evaluation>> {
             Ok(vec![])
         }
-        async fn create_evaluation(&self, _: &TenantContext, _: &str, _: Uuid, _: &CreateEvaluationInput) -> PortResult<Evaluation> {
+        async fn create_evaluation(
+            &self,
+            _: &TenantContext,
+            _: &str,
+            _: Uuid,
+            _: &CreateEvaluationInput,
+        ) -> PortResult<Evaluation> {
             Err(PortError::NotFound)
         }
         async fn list_suppliers(&self, _: &TenantContext) -> PortResult<Vec<Supplier>> {
             Ok(vec![])
         }
-        async fn create_supplier(&self, _: &TenantContext, _: &CreateSupplierInput) -> PortResult<Supplier> {
+        async fn create_supplier(
+            &self,
+            _: &TenantContext,
+            _: &CreateSupplierInput,
+        ) -> PortResult<Supplier> {
             Err(PortError::NotFound)
         }
-        async fn update_supplier(&self, _: &TenantContext, _: Uuid, _: &UpdateSupplierInput) -> PortResult<Supplier> {
+        async fn update_supplier(
+            &self,
+            _: &TenantContext,
+            _: Uuid,
+            _: &UpdateSupplierInput,
+        ) -> PortResult<Supplier> {
             Err(PortError::NotFound)
         }
     }
@@ -738,19 +805,35 @@ mod tests {
 
     #[async_trait]
     impl CourseOpsRepository for FakeCourseStore {
-        async fn update_course(&self, _: &TenantContext, _: Uuid, _: &UpdateCourseInput) -> PortResult<Course> {
+        async fn update_course(
+            &self,
+            _: &TenantContext,
+            _: Uuid,
+            _: &UpdateCourseInput,
+        ) -> PortResult<Course> {
             Ok(self.course.clone())
         }
         async fn list_runs(&self, _: &TenantContext, _: &ListQuery) -> PortResult<Vec<CourseRun>> {
             Ok(vec![self.run.lock().unwrap().clone()])
         }
-        async fn create_run(&self, _: &TenantContext, _: &CreateCourseRunInput, _: &str, _: &str) -> PortResult<CourseRun> {
+        async fn create_run(
+            &self,
+            _: &TenantContext,
+            _: &CreateCourseRunInput,
+            _: &str,
+            _: &str,
+        ) -> PortResult<CourseRun> {
             Ok(self.run.lock().unwrap().clone())
         }
         async fn get_run(&self, _: &TenantContext, _: Uuid) -> PortResult<CourseRun> {
             Ok(self.run.lock().unwrap().clone())
         }
-        async fn update_run(&self, _: &TenantContext, _: Uuid, _: &UpdateCourseRunInput) -> PortResult<CourseRun> {
+        async fn update_run(
+            &self,
+            _: &TenantContext,
+            _: Uuid,
+            _: &UpdateCourseRunInput,
+        ) -> PortResult<CourseRun> {
             Ok(self.run.lock().unwrap().clone())
         }
         async fn close_run(&self, _: &TenantContext, _: Uuid) -> PortResult<CourseRun> {
@@ -759,10 +842,19 @@ mod tests {
             r.closed_at = Some(Utc::now());
             Ok(r.clone())
         }
-        async fn list_participants(&self, _: &TenantContext, _: Uuid) -> PortResult<Vec<Participant>> {
+        async fn list_participants(
+            &self,
+            _: &TenantContext,
+            _: Uuid,
+        ) -> PortResult<Vec<Participant>> {
             Ok(self.participants.lock().unwrap().clone())
         }
-        async fn bulk_insert_participants(&self, _: &TenantContext, run_id: Uuid, rows: &[BulkParticipantRow]) -> PortResult<(usize, usize)> {
+        async fn bulk_insert_participants(
+            &self,
+            _: &TenantContext,
+            run_id: Uuid,
+            rows: &[BulkParticipantRow],
+        ) -> PortResult<(usize, usize)> {
             let mut list = self.participants.lock().unwrap();
             let mut imp = 0;
             let mut skip = 0;
@@ -788,7 +880,13 @@ mod tests {
             }
             Ok((imp, skip))
         }
-        async fn update_participant(&self, _: &TenantContext, _: Uuid, pid: Uuid, _: &UpdateParticipantInput) -> PortResult<Participant> {
+        async fn update_participant(
+            &self,
+            _: &TenantContext,
+            _: Uuid,
+            pid: Uuid,
+            _: &UpdateParticipantInput,
+        ) -> PortResult<Participant> {
             self.participants
                 .lock()
                 .unwrap()
@@ -797,9 +895,17 @@ mod tests {
                 .cloned()
                 .ok_or(PortError::NotFound)
         }
-        async fn assign_diploma_code(&self, _: &TenantContext, pid: Uuid, code: &str) -> PortResult<Participant> {
+        async fn assign_diploma_code(
+            &self,
+            _: &TenantContext,
+            pid: Uuid,
+            code: &str,
+        ) -> PortResult<Participant> {
             let mut list = self.participants.lock().unwrap();
-            let p = list.iter_mut().find(|p| p.id == pid).ok_or(PortError::NotFound)?;
+            let p = list
+                .iter_mut()
+                .find(|p| p.id == pid)
+                .ok_or(PortError::NotFound)?;
             p.diploma_code = Some(code.to_owned());
             Ok(p.clone())
         }
@@ -810,9 +916,17 @@ mod tests {
         async fn count_participant_surveys(&self, _: &TenantContext, _: Uuid) -> PortResult<i64> {
             Ok(1)
         }
-        async fn get_diploma_verification(&self, _: Uuid, pid: Uuid, code: &str) -> PortResult<DiplomaVerification> {
+        async fn get_diploma_verification(
+            &self,
+            _: Uuid,
+            pid: Uuid,
+            code: &str,
+        ) -> PortResult<DiplomaVerification> {
             let list = self.participants.lock().unwrap();
-            let p = list.iter().find(|p| p.id == pid).ok_or(PortError::NotFound)?;
+            let p = list
+                .iter()
+                .find(|p| p.id == pid)
+                .ok_or(PortError::NotFound)?;
             Ok(DiplomaVerification {
                 valid: true,
                 diploma_code: code.to_owned(),
@@ -907,7 +1021,9 @@ mod tests {
             Arc::new(FakeRelatorRepo(Some(relator))),
             tokens,
             Arc::new(FakeEvidence),
-            Arc::new(AuditTrailService::new(Arc::new(FakeAudit(Mutex::new(vec![]))))),
+            Arc::new(AuditTrailService::new(Arc::new(FakeAudit(Mutex::new(
+                vec![],
+            ))))),
             Arc::new(FakeCache),
         );
 

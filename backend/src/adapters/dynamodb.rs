@@ -57,7 +57,10 @@ impl DynamoStore {
             q = q.index_name(i);
         }
         let out = q.send().await.map_err(unavailable)?;
-        out.items().iter().map(parse_payload::<AuditEvent>).collect()
+        out.items()
+            .iter()
+            .map(parse_payload::<AuditEvent>)
+            .collect()
     }
 }
 

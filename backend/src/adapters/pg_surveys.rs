@@ -309,7 +309,11 @@ impl SurveyKpiRepository for PgSurveyRepository {
             .map_err(db_err)?
             .ok_or(PortError::NotFound)?;
         let org_id: Uuid = org_row.get("id");
-        let desc = format!("[{}] {}", input.kind.to_uppercase(), input.description.trim());
+        let desc = format!(
+            "[{}] {}",
+            input.kind.to_uppercase(),
+            input.description.trim()
+        );
         let contact = input.contact.trim().to_owned();
         let run_id = input.course_run_id;
 
@@ -559,14 +563,13 @@ impl SurveyPortalStore for PgSurveyRepository {
     }
 
     async fn get_complaint_org_by_slug(&self, org_slug: &str) -> PortResult<ComplaintPublicOrg> {
-        let row = sqlx::query(
-            "SELECT slug, legal_name, brand_name FROM organizations WHERE slug = $1",
-        )
-        .bind(org_slug)
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(db_err)?
-        .ok_or(PortError::NotFound)?;
+        let row =
+            sqlx::query("SELECT slug, legal_name, brand_name FROM organizations WHERE slug = $1")
+                .bind(org_slug)
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(db_err)?
+                .ok_or(PortError::NotFound)?;
 
         Ok(ComplaintPublicOrg {
             slug: row.get("slug"),
