@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Deploys the unified CDK stack (otec-aldia-${stage}) and prints the GitHub OIDC DeployRoleArn.
 # The target AWS account is already CDK-bootstrapped; pass --run-bootstrap only on a fresh account.
-# Usage: scripts/bootstrap-aws.sh [--stage dev] [--region us-east-1] [--existing-oidc-provider-arn ARN] [--run-bootstrap]
+# Usage: scripts/bootstrap-aws.sh [--stage prod] [--region us-west-2] [--existing-oidc-provider-arn ARN] [--run-bootstrap]
 set -euo pipefail
-STAGE=dev; REGION="${AWS_REGION:-us-east-1}"; OIDC_ARN=""; RUN_BOOTSTRAP=0
+STAGE=prod; REGION="${AWS_REGION:-us-west-2}"; OIDC_ARN=""; RUN_BOOTSTRAP=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --stage) STAGE="$2"; shift 2;;

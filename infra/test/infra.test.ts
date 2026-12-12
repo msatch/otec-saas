@@ -1,16 +1,20 @@
 import * as cdk from 'aws-cdk-lib';
 import { Template, Match } from 'aws-cdk-lib/assertions';
-import { loadConfig } from '../lib/config/env';
+import { loadConfig, PLACEHOLDER_LAMBDA } from '../lib/config/env';
 import { createApp } from '../lib/app';
 
 process.env.CDK_DEFAULT_ACCOUNT = '123456789012';
-const app = new cdk.App({ context: { stage: 'dev' } });
-const { stack } = createApp(app, loadConfig(app.node));
+process.env.LAMBDA_ASSET_PATH = PLACEHOLDER_LAMBDA;
+const app = new cdk.App();
+const config = loadConfig(app.node);
+const { stack } = createApp(app, config);
 const template = Template.fromStack(stack);
 
-test('single unified stack named otec-aldia-dev', () => {
+test('single unified prod stack named otec-aldia-prod in us-west-2', () => {
+  expect(config.stage).toBe('prod');
+  expect(config.region).toBe('us-west-2');
   const assembly = app.synth();
-  expect(assembly.stacks.map((s) => s.stackName)).toEqual(['otec-aldia-dev']);
+  expect(assembly.stacks.map((s) => s.stackName)).toEqual(['otec-aldia-prod']);
 });
 
 test('network: no NAT gateways and 2 gateway endpoints', () => {
@@ -28,7 +32,7 @@ test('data: RDS t4g.micro postgres 16 gp3 + port 5432 SG', () => {
     MultiAZ: false,
     StorageEncrypted: true,
     BackupRetentionPeriod: 7,
-    DeletionProtection: false,
+    DeletionProtection: true,
   });
   template.hasResourceProperties('AWS::RDS::DBParameterGroup', { Parameters: { 'rds.force_ssl': '1' } });
   template.hasResourceProperties('AWS::EC2::SecurityGroup', {
@@ -38,11 +42,12 @@ test('data: RDS t4g.micro postgres 16 gp3 + port 5432 SG', () => {
   });
 });
 
-test('data: DynamoDB on-demand + TTL', () => {
+test('data: DynamoDB on-demand + TTL + PITR', () => {
   template.hasResourceProperties('AWS::DynamoDB::Table', {
-    TableName: 'otec-aldia-dev-core',
+    TableName: 'otec-aldia-prod-core',
     BillingMode: 'PAY_PER_REQUEST',
     TimeToLiveSpecification: { AttributeName: 'expires_at', Enabled: true },
+    PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true },
   });
 });
 
@@ -54,8 +59,8 @@ test('data: evidence bucket private + versioned', () => {
 });
 
 test('data: SSM parameters', () => {
-  template.hasResourceProperties('AWS::SSM::Parameter', { Name: '/otec-aldia/dev/db/host' });
-  template.hasResourceProperties('AWS::SSM::Parameter', { Name: '/otec-aldia/dev/dynamodb/table-name' });
+  template.hasResourceProperties('AWS::SSM::Parameter', { Name: '/otec-aldia/prod/db/host' });
+  template.hasResourceProperties('AWS::SSM::Parameter', { Name: '/otec-aldia/prod/dynamodb/table-name' });
 });
 
 test('backend: lambda arm64 provided.al2023 + LogGroup + HTTP API CORS', () => {
@@ -67,8 +72,8 @@ test('backend: lambda arm64 provided.al2023 + LogGroup + HTTP API CORS', () => {
     Timeout: 29,
   });
   template.hasResourceProperties('AWS::Logs::LogGroup', {
-    LogGroupName: '/aws/lambda/otec-aldia-dev-api',
-    RetentionInDays: 30,
+    LogGroupName: '/aws/lambda/otec-aldia-prod-api',
+    RetentionInDays: 365,
   });
   template.hasResourceProperties('AWS::ApiGatewayV2::Api', {
     ProtocolType: 'HTTP',
@@ -90,10 +95,10 @@ test('frontend: CloudFront OAC, SPA function, no global errorResponses, and /api
       CacheBehaviors: Match.arrayWith([Match.objectLike({ PathPattern: '/api/*' })]),
     }),
   });
-  template.hasResourceProperties('AWS::SSM::Parameter', { Name: '/otec-aldia/dev/cloudfront/distribution-id' });
+  template.hasResourceProperties('AWS::SSM::Parameter', { Name: '/otec-aldia/prod/cloudfront/distribution-id' });
 });
 
-test('cicd: OIDC role scoped to repo, supports existingOidcProviderArn, vpcIsolated, and includeCicdOidc=false', () => {
+test('cicd: OIDC role scoped to repo, supports existingOidcProviderArn (context & env), vpcIsolated, and includeCicdOidc=false', () => {
   template.resourceCountIs('Custom::AWSCDKOpenIdConnectProvider', 1);
   template.hasResourceProperties('AWS::IAM::Role', {
     AssumeRolePolicyDocument: Match.objectLike({
@@ -107,8 +112,8 @@ test('cicd: OIDC role scoped to repo, supports existingOidcProviderArn, vpcIsola
     }),
   });
 
-  const existingArn = 'arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com';
-  const app2 = new cdk.App({ context: { stage: 'dev', existingOidcProviderArn: existingArn, vpcIsolated: true } });
+  const existingArn = 'arn:aws:iam::782070146500:oidc-provider/token.actions.githubusercontent.com';
+  const app2 = new cdk.App({ context: { stage: 'prod', existingOidcProviderArn: existingArn, vpcIsolated: true } });
   const t2 = Template.fromStack(createApp(app2, loadConfig(app2.node)).stack);
   t2.resourceCountIs('Custom::AWSCDKOpenIdConnectProvider', 0);
   t2.hasResourceProperties('AWS::EC2::SecurityGroupIngress', {
@@ -117,7 +122,7 @@ test('cicd: OIDC role scoped to repo, supports existingOidcProviderArn, vpcIsola
     ToPort: 5432,
   });
 
-  const app3 = new cdk.App({ context: { stage: 'dev', includeCicdOidc: false } });
+  const app3 = new cdk.App({ context: { stage: 'prod', includeCicdOidc: false } });
   const t3 = Template.fromStack(createApp(app3, loadConfig(app3.node)).stack);
   t3.resourceCountIs('Custom::AWSCDKOpenIdConnectProvider', 0);
 });

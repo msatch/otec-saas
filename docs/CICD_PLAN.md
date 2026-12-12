@@ -6,49 +6,47 @@ Owners: workflows in `.github/workflows/` (owned by the infra/CI agent). This do
 
 | Workflow | Trigger | Jobs |
 |---|---|---|
-| `ci.yml` | PR, push | **backend**: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test` (Postgres service container for RLS/integration tests). **infra**: `npm ci`, `npm test`, `cdk synth` (both stages). **frontend**: `npm ci`, `tsc --noEmit`, `eslint`, `vite build`. |
-| `deploy-dev.yml` | push to `main` (after CI) | build Lambda (`cargo lambda build --release --arm64`), `cdk deploy otec-aldia-dev -c stage=dev`, run migrations, build + sync frontend, CloudFront invalidation, smoke test `/api/health`. |
-| `deploy-prod.yml` | tag `v*` or `workflow_dispatch` | same as dev targeting `otec-aldia-prod -c stage=prod`; GitHub Environment `prod` with required reviewers; deploys the exact tagged commit; runs `cdk diff` first as a job summary. |
+| `ci.yml` | PR, push | **backend**: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test` (Postgres service container for RLS/integration tests). **infra**: `npm ci`, `npm test`, `cdk synth -c stage=prod` (`CDK_DEFAULT_REGION=us-west-2`, `LAMBDA_ASSET_PATH=placeholder-lambda`). **frontend**: `npm ci`, `tsc --noEmit`, `eslint`, `vite build`. |
+| `deploy.yml` | push to `main`, `workflow_dispatch` | Single environment (`prod`, `us-west-2`): `build-backend` (`cargo lambda build --release --arm64 --output-format zip`), `build-frontend`, `deploy-infra-and-backend` (`cdk deploy otec-aldia-prod --require-approval never -c stage=prod` with `EXISTING_OIDC_PROVIDER_ARN`), `deploy-frontend` (reads `/otec-aldia/prod/*` SSM params, S3 sync, CloudFront invalidation, smoke test `https://${DOMAIN}/api/health`). |
 
-Concurrency group per stage; no overlapping deploys.
+Concurrency group on `prod`; no overlapping deploys.
 
 ## 2. AWS OIDC (no static keys)
 
-Workflows use `permissions: id-token: write, contents: read` and `aws-actions/configure-aws-credentials` with `role-to-assume`. Roles: `otec-aldia-${stage}-github-deploy` (`otec-aldia-dev-github-deploy`, `otec-aldia-prod-github-deploy`); trust policy conditions:
+Workflows use `permissions: id-token: write, contents: read` and `aws-actions/configure-aws-credentials` with `role-to-assume`. Role: `otec-aldia-prod-github-deploy`; trust policy conditions:
 - `token.actions.githubusercontent.com:aud = sts.amazonaws.com`
-- `...:sub`: currently scoped to `repo:msatch/otec-saas:*` in CDK `cicd-oidc-stack.ts` (tighten to `ref:refs/heads/main` for `dev` and `environment:prod` for `prod` when hardening).
+- `...:sub`: currently scoped to `repo:msatch/otec-saas:*` in CDK `cicd-oidc-stack.ts` (tighten to `ref:refs/heads/main` when hardening).
 
-Permissions: assume the CDK bootstrap roles (`cdk-hnb659fds-*`) rather than broad admin; plus `ssm:GetParameter` on `/otec-aldia/<stage>/*`.
+Permissions: assume the CDK bootstrap roles (`cdk-hnb659fds-*`) rather than broad admin; plus `ssm:GetParameter` on `/otec-aldia/prod/*`.
 
 ## 3. Bootstrap (one time, AWS CLI)
 
-> The target AWS account is **already CDK-bootstrapped** — skip `cdk bootstrap` unless onboarding a fresh AWS account/region (`scripts/bootstrap-aws.{ps1,sh}` skips it by default unless `-RunBootstrap` / `--run-bootstrap` is passed).
+> The target AWS account is **already CDK-bootstrapped** — skip `cdk bootstrap` unless onboarding a fresh AWS account/region (`scripts/bootstrap-aws.{ps1,sh}` defaults to `prod` in `us-west-2` and skips `cdk bootstrap` unless `-RunBootstrap` / `--run-bootstrap` is passed).
 
 ```bash
 aws sts get-caller-identity
-export AWS_REGION=us-east-1    # or sa-east-1
+export AWS_REGION=us-west-2    # or sa-east-1
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 
 # 1. (Only if onboarding a fresh AWS account/region) CDK bootstrap
 # cd infra && npm ci && npx cdk bootstrap aws://$ACCOUNT/$AWS_REGION
 
 # 2. Seed DB master password (never in git)
-aws ssm put-parameter --name /otec-aldia/dev/db/password --type SecureString \
+aws ssm put-parameter --name /otec-aldia/prod/db/password --type SecureString \
   --value "$(openssl rand -base64 32 | tr -d '/+=')"
 
-# 3. Deploy the unified stack `otec-aldia-dev` (creates the GitHub OIDC provider/role `otec-aldia-dev-github-deploy` + app resources)
+# 3. Deploy the unified stack `otec-aldia-prod` (reuses existing GitHub OIDC provider if passed)
 cd infra && npm ci
-npx cdk deploy otec-aldia-dev -c stage=dev
-# If the GitHub OIDC provider already exists in the account, pass:
-#   -c existingOidcProviderArn=arn:aws:iam::$ACCOUNT:oidc-provider/token.actions.githubusercontent.com
+npx cdk deploy otec-aldia-prod -c stage=prod \
+  -c existingOidcProviderArn=arn:aws:iam::$ACCOUNT:oidc-provider/token.actions.githubusercontent.com
 ```
-4. In GitHub: set repo/environment variables `AWS_DEPLOY_ROLE_ARN` (from stack output `DeployRoleArn`) and `AWS_REGION`; create Environments `dev`, `prod` (reviewers on `prod`). Other SSM parameters are written by CDK.
+4. In GitHub: set repo variables `AWS_DEPLOY_ROLE_ARN` (from stack output `DeployRoleArn`), `AWS_REGION` (default `us-west-2`), and `EXISTING_OIDC_PROVIDER_ARN`. Other SSM parameters are written by CDK.
 
 > If the DB password parameter is created before the first deploy, CDK reads it via the SSM-backed secret reference; otherwise CDK stack generates it in Secrets-free fashion and writes it to SSM — infra agent decides, but the contract path `db/password` is fixed.
 
-## 4. Environment promotion
+## 4. Delivery flow
 
-`feature → PR (CI) → main → auto-deploy dev → smoke → tag vX.Y.Z → prod (manual approval)`. Same artifacts and CDK code, different `stage` context. `prod` has `deletionProtection`, `RETAIN` policies, PITR, and (optionally) `vpcIsolated`.
+`feature → PR (CI) → main → deploy.yml → otec-aldia-prod (us-west-2) → smoke test`. Single environment (`prod`) with `deletionProtection`, `RETAIN` policies, PITR, and optional `vpcIsolated`.
 
 ## 5. Migrations
 

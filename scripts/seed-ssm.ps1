@@ -1,7 +1,7 @@
 # Seeds SSM secrets before first cdk deploy (and optionally updates auth/jwt-* after deploy).
 param(
-  [string]$Stage = 'dev',
-  [string]$Region = $(if ($env:AWS_REGION) { $env:AWS_REGION } else { 'us-east-1' }),
+  [string]$Stage = 'prod',
+  [string]$Region = $(if ($env:AWS_REGION) { $env:AWS_REGION } else { 'us-west-2' }),
   [string]$DbPassword = '',
   [string]$JwtIssuer = '',
   [string]$JwtAudience = '',

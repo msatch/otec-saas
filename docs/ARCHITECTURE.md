@@ -6,7 +6,7 @@
 
 | Layer | Choice |
 |---|---|
-| IaC / Cloud | AWS CDK (TypeScript) in `infra/` + AWS CLI. Stages: `dev`, `prod`. Region default `us-east-1` (cheapest); configurable via CDK context `region` — `sa-east-1` (São Paulo) is the lower-latency option for Chile at higher cost. |
+| IaC / Cloud | AWS CDK (TypeScript) in `infra/` + AWS CLI. Single environment: `prod` (`otec-aldia-prod`, overridable via `-c stage=...`). Default region `us-west-2` (configurable; `sa-east-1` is the lower-latency option for Chile at higher cost). |
 | Backend | Single Rust Lambda ("Lambdalith") in `backend/`: Axum + `lambda_http`, ARM64/Graviton2, runtime `provided.al2023`, built with `cargo-lambda`. |
 | Relational DB | RDS PostgreSQL 16, `db.t4g.micro`, Single-AZ, 20 GB `gp3`, encrypted, TLS enforced. |
 | NoSQL | DynamoDB single table `otec-aldia-${stage}-core`, `PAY_PER_REQUEST`. |
@@ -32,7 +32,7 @@ flowchart LR
 ```
 
 ### Network (no NAT Gateway by default)
-- **Default (`vpcIsolated: false`, `dev` and early `prod`)**: the Lambda runs **outside the VPC** (so it has internet access to SSM/S3/DynamoDB without a ~$32/mo NAT Gateway). RDS sits in public subnets with `publiclyAccessible=true`; because Lambda egress IPs are not fixed, the security group allows 5432 from `0.0.0.0/0`, compensated by `rds.force_ssl=1` (TLS enforced), a long random password in SSM SecureString, a dedicated non-owner app role, and no superuser use from the app. This is a conscious cost/risk trade-off.
+- **Default (`vpcIsolated: false`)**: the Lambda runs **outside the VPC** (so it has internet access to SSM/S3/DynamoDB without a ~$32/mo NAT Gateway). RDS sits in public subnets with `publiclyAccessible=true`; because Lambda egress IPs are not fixed, the security group allows 5432 from `0.0.0.0/0`, compensated by `rds.force_ssl=1` (TLS enforced), a long random password in SSM SecureString, a dedicated non-owner app role, and no superuser use from the app. This is a conscious cost/risk trade-off.
 - **`vpcIsolated: true` (recommended for `prod` once revenue allows)**: RDS in private isolated subnets (not public); Lambda attached to the VPC; S3 and DynamoDB via free Gateway endpoints; SSM via an Interface endpoint (~$7/mo). Still no NAT. SG allows 5432 only from the Lambda SG.
 ## 3. Backend: Clean / Hexagonal
 
@@ -62,7 +62,7 @@ Prefix `/otec-aldia/${stage}/`:
 
 | Key | Type | Notes |
 |---|---|---|
-| `app/environment` | String | `dev` \| `prod` |
+| `app/environment` | String | `prod` (default single environment) |
 | `app/cors-allowed-origins` | StringList | CloudFront domain / custom domain |
 | `db/host`, `db/port`, `db/name`, `db/username` | String | |
 | `db/password` | SecureString | |
@@ -90,7 +90,7 @@ Local dev: `CONFIG_SOURCE=env` reads the same keys from `.env` (see `.env.exampl
 
 Public routes are rate-limited and idempotent via DynamoDB TTL items.
 
-## 7. Cost baseline (us-east-1, approx.)
+## 7. Cost baseline (us-west-2, approx.)
 
 | Item | $/mo |
 |---|---|
@@ -103,8 +103,8 @@ Public routes are rate-limited and idempotent via DynamoDB TTL items.
 
 Optional prod hardening: Interface endpoints (~$7 each), Multi-AZ (2×), custom domain/Route 53 (~$0.50).
 
-## 8. Environments, Stack & Tagging
+## 8. Environment, Stack & Tagging
 
-- **Single unified CDK Stack**: `otec-aldia-${stage}` (`OtecStack`), composed of 5 modular L3 constructs (`Network`, `Data`, `Backend`, `Frontend`, `CicdOidc`).
+- **Single unified CDK Stack**: `otec-aldia-prod` (`OtecStack`, default stage `prod`, overridable via `-c stage=...`), composed of 5 modular L3 constructs (`Network`, `Data`, `Backend`, `Frontend`, `CicdOidc`).
 - **Mandatory resource tag policy**: every taggable AWS resource automatically receives `"Name": "arrenda-stack-{resource_name}"` via a CDK Aspect (`NameTagAspect`, kebab-case `{resource_name}` derived from the construct path/role).
-- **Stages**: `dev` auto-deploys from `main`; `prod` deploys via tag or manual dispatch with approval. Prod enables RDS `deletionProtection`, S3/DynamoDB `RETAIN`, and point-in-time recovery.
+- **Single environment (`prod`, `us-west-2`)**: deploys from `main` (and `workflow_dispatch`) via `.github/workflows/deploy.yml`, with RDS `deletionProtection`, S3/DynamoDB `RETAIN`, and point-in-time recovery.

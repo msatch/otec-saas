@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Seeds SSM secrets before first cdk deploy (and optionally updates auth/jwt-* after deploy).
-# Usage: scripts/seed-ssm.sh [--stage dev] [--region us-east-1] [--db-password X] [--jwt-issuer URL] [--jwt-audience AUD] [--force]
+# Usage: scripts/seed-ssm.sh [--stage prod] [--region us-west-2] [--db-password X] [--jwt-issuer URL] [--jwt-audience AUD] [--force]
 set -euo pipefail
-STAGE=dev; REGION="${AWS_REGION:-us-east-1}"; DBPW=""; ISSUER=""; AUDIENCE=""; FORCE=0
+STAGE=prod; REGION="${AWS_REGION:-us-west-2}"; DBPW=""; ISSUER=""; AUDIENCE=""; FORCE=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --stage) STAGE="$2"; shift 2;;

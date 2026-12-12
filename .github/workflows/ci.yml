@@ -48,9 +48,9 @@ jobs:
       - run: npm test
         env:
           LAMBDA_ASSET_PATH: placeholder-lambda
-      - run: npx cdk synth -c stage=dev
+      - run: npx cdk synth -c stage=prod
         env:
-          CDK_DEFAULT_REGION: us-east-1
+          CDK_DEFAULT_REGION: us-west-2
           LAMBDA_ASSET_PATH: placeholder-lambda
 
   frontend-mui:

@@ -1,8 +1,8 @@
 # Deploys the unified CDK stack (otec-aldia-${Stage}) and prints the GitHub OIDC DeployRoleArn.
 # The target AWS account is already CDK-bootstrapped; pass -RunBootstrap only on a fresh account.
 param(
-  [string]$Stage = 'dev',
-  [string]$Region = $(if ($env:AWS_REGION) { $env:AWS_REGION } else { 'us-east-1' }),
+  [string]$Stage = 'prod',
+  [string]$Region = $(if ($env:AWS_REGION) { $env:AWS_REGION } else { 'us-west-2' }),
   [string]$ExistingOidcProviderArn = '',
   [switch]$RunBootstrap
 )

@@ -21,13 +21,13 @@ export const PLACEHOLDER_LAMBDA = path.join(__dirname, '..', '..', 'placeholder-
 export const DEFAULT_LAMBDA_PATH = path.join(__dirname, '..', '..', '..', 'backend', 'target', 'lambda', 'bootstrap', 'bootstrap.zip');
 
 export function loadConfig(node: Node): EnvConfig {
-  const stage = String(node.tryGetContext('stage') ?? 'dev');
+  const stage = String(node.tryGetContext('stage') ?? 'prod');
   if (!/^[a-z0-9-]+$/.test(stage)) throw new Error(`Invalid stage: ${stage}`);
   const requested = String(node.tryGetContext('lambdaAssetPath') ?? process.env.LAMBDA_ASSET_PATH ?? DEFAULT_LAMBDA_PATH);
   const lambdaAssetPath = resolveLambda(requested, stage);
   const isolated = node.tryGetContext('vpcIsolated');
   const dbAllowedCidr = String(node.tryGetContext('dbAllowedCidr') ?? '0.0.0.0/0');
-  const existingOidcRaw = node.tryGetContext('existingOidcProviderArn');
+  const existingOidcRaw = node.tryGetContext('existingOidcProviderArn') ?? process.env.EXISTING_OIDC_PROVIDER_ARN;
   const existingOidcProviderArn = existingOidcRaw ? String(existingOidcRaw) : undefined;
   const includeCicdRaw = node.tryGetContext('includeCicdOidc');
   const includeCicdOidc = includeCicdRaw !== false && includeCicdRaw !== 'false';
@@ -35,7 +35,7 @@ export function loadConfig(node: Node): EnvConfig {
   return {
     stage,
     isProd: stage === 'prod',
-    region: String(node.tryGetContext('region') ?? process.env.CDK_DEFAULT_REGION ?? 'us-east-1'),
+    region: String(node.tryGetContext('region') ?? process.env.CDK_DEFAULT_REGION ?? 'us-west-2'),
     account: process.env.CDK_DEFAULT_ACCOUNT,
     vpcIsolated: isolated === true || isolated === 'true',
     dbAllowedCidr,

@@ -1,14 +1,9 @@
-name: Deploy prod
+name: Deploy
 
 on:
-  workflow_dispatch:
-    inputs:
-      confirm:
-        description: 'Type "deploy-prod" to confirm'
-        required: true
-        type: string
   push:
-    tags: ["v*"]
+    branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: deploy-prod
@@ -20,19 +15,10 @@ permissions:
 
 env:
   STAGE: prod
+  AWS_REGION: ${{ vars.AWS_REGION || 'us-west-2' }}
 
 jobs:
-  guard:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check confirmation
-        if: github.event_name == 'workflow_dispatch' && inputs.confirm != 'deploy-prod'
-        run: |
-          echo "::error::Confirmation input must be 'deploy-prod'"
-          exit 1
-
   build-backend:
-    needs: guard
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -43,8 +29,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install cargo-lambda
-      - working-directory: backend
+      - name: Install cargo-lambda
+        run: pip install cargo-lambda
+      - name: Build Lambda (arm64)
+        working-directory: backend
         run: cargo lambda build --release --arm64 --output-format zip
       - uses: actions/upload-artifact@v4
         with:
@@ -53,7 +41,6 @@ jobs:
           if-no-files-found: error
 
   build-frontend:
-    needs: guard
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -73,9 +60,6 @@ jobs:
   deploy-infra-and-backend:
     needs: [build-backend, build-frontend]
     runs-on: ubuntu-latest
-    environment: production
-    env:
-      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -93,20 +77,14 @@ jobs:
           aws-region: ${{ env.AWS_REGION }}
       - working-directory: infra
         run: npm ci
-      - name: CDK diff
-        working-directory: infra
-        run: npx cdk diff otec-aldia-${STAGE} -c stage=${STAGE}
-        continue-on-error: true
-      - name: CDK deploy
-        working-directory: infra
-        run: npx cdk deploy otec-aldia-${STAGE} --require-approval never -c stage=${STAGE}
+      - working-directory: infra
+        env:
+          EXISTING_OIDC_PROVIDER_ARN: ${{ vars.EXISTING_OIDC_PROVIDER_ARN }}
+        run: npx cdk deploy otec-aldia-prod --require-approval never -c stage=prod
 
   deploy-frontend:
     needs: deploy-infra-and-backend
     runs-on: ubuntu-latest
-    environment: production
-    env:
-      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
     steps:
       - uses: actions/download-artifact@v4
         with:
