@@ -6,17 +6,19 @@ import {
   Box,
   Button,
   Chip,
-  LinearProgress,
+  Divider,
   Paper,
   Stack,
   TextField,
   Typography,
 } from '@mui/material';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import UploadFileIcon from '@mui/icons-material/UploadFile';
+import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined';
 import { api } from '@/api/endpoints';
 import { ApiError } from '@/api/client';
 import type { RelatorDocType } from '@/domain/nch2728';
+import { SectionSkeleton } from '@/components/ui/LoadingSkeleton';
+import { monoSx } from '@/theme/tokens';
 
 const DOC_SLOTS: {
   type: RelatorDocType;
@@ -133,15 +135,15 @@ export function RelatorUploadPage() {
 
   if (infoQuery.isLoading) {
     return (
-      <Box maxWidth={640} mx="auto" p={3}>
-        <LinearProgress />
+      <Box maxWidth={680} mx="auto">
+        <SectionSkeleton lines={4} />
       </Box>
     );
   }
 
   if (infoQuery.isError || !infoQuery.data) {
     return (
-      <Box maxWidth={640} mx="auto" p={3}>
+      <Box maxWidth={680} mx="auto">
         <Alert severity="error">{getErrorMessage(infoQuery.error)}</Alert>
       </Box>
     );
@@ -151,16 +153,14 @@ export function RelatorUploadPage() {
 
   if (completed) {
     return (
-      <Box maxWidth={640} mx="auto" p={3}>
+      <Box maxWidth={640} mx="auto">
         <Paper variant="outlined" sx={{ p: 4, textAlign: 'center' }}>
           <Stack spacing={2} alignItems="center">
-            <CheckCircleIcon color="success" sx={{ fontSize: 56 }} />
-            <Typography variant="h5" fontWeight={600}>
-              ¡Antecedentes recibidos correctamente!
-            </Typography>
+            <CheckCircleIcon color="success" sx={{ fontSize: 48 }} />
+            <Typography variant="h5">¡Antecedentes recibidos correctamente!</Typography>
             <Typography variant="body2" color="text.secondary">
               Gracias, <strong>{info.full_name}</strong>. Tu carpeta de relator en{' '}
-              <strong>{info.otec_legal_name}</strong> ha sido actualizada conforme a NCh 2728.
+              <strong>{info.otec_legal_name}</strong> ha sido actualizada conforme a NCh 2728:2015.
             </Typography>
           </Stack>
         </Paper>
@@ -176,18 +176,22 @@ export function RelatorUploadPage() {
   };
 
   return (
-    <Box maxWidth={680} mx="auto" p={{ xs: 2, sm: 3 }}>
+    <Box maxWidth={680} mx="auto">
       <Stack spacing={3}>
-        <Paper variant="outlined" sx={{ p: 3 }}>
-          <Typography variant="overline" color="text.secondary">
-            Portal de Carga de Antecedentes — NCh 2728
-          </Typography>
-          <Typography variant="h5" fontWeight={600}>
-            {info.otec_legal_name}
-          </Typography>
-          <Typography variant="body2" color="text.secondary" mt={0.5}>
-            Hola <strong>{info.full_name}</strong> (RUT {info.rut}). Completa tus datos y adjunta
-            los respaldos solicitados para mantener tu carpeta de relator habilitada.
+        <Paper variant="outlined" sx={{ p: { xs: 2.5, sm: 3 } }}>
+          <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1}>
+            <Typography variant="h5" component="h1">
+              {info.otec_legal_name}
+            </Typography>
+            <Chip size="small" variant="outlined" label="Cláusula 7" sx={{ flexShrink: 0 }} />
+          </Stack>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
+            Hola <strong>{info.full_name}</strong> (
+            <Typography component="span" variant="body2" sx={monoSx}>
+              RUT {info.rut}
+            </Typography>
+            ). Completa tus datos y adjunta los respaldos solicitados para mantener tu carpeta de
+            relator habilitada.
           </Typography>
         </Paper>
 
@@ -197,11 +201,9 @@ export function RelatorUploadPage() {
           </Alert>
         )}
 
-        <Paper variant="outlined" sx={{ p: 3 }}>
+        <Paper variant="outlined" sx={{ p: { xs: 2.5, sm: 3 } }}>
           <Stack spacing={2}>
-            <Typography variant="subtitle1" fontWeight={600}>
-              1. Datos de Contacto y Especialidades
-            </Typography>
+            <Typography variant="h6">1. Datos de Contacto y Especialidades</Typography>
             <TextField
               label="Correo Electrónico"
               type="email"
@@ -213,7 +215,7 @@ export function RelatorUploadPage() {
               label="WhatsApp / Teléfono"
               value={whatsapp}
               onChange={(e) => setWhatsapp(e.target.value)}
-              placeholder="+56912345678"
+              placeholder="+56 9 1234 5678"
               fullWidth
             />
             <TextField
@@ -225,69 +227,72 @@ export function RelatorUploadPage() {
           </Stack>
         </Paper>
 
-        <Paper variant="outlined" sx={{ p: 3 }}>
-          <Stack spacing={2}>
-            <Typography variant="subtitle1" fontWeight={600}>
-              2. Documentación de Competencia
-            </Typography>
+        {/* Document slots — Divided list inside single Paper (zero nested cards) */}
+        <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
+          <Box sx={{ px: { xs: 2.5, sm: 3 }, py: 2 }}>
+            <Typography variant="h6">2. Documentación de Competencia</Typography>
+          </Box>
+          <Divider />
+          <Stack divider={<Divider />}>
             {DOC_SLOTS.map((slot) => {
               const newlyUploaded = Boolean(uploadedKeys[slot.type]);
               const alreadyOnFile = hasExisting(slot.type);
               const isUploading = uploadingSlot === slot.type;
 
               return (
-                <Paper key={slot.type} variant="outlined" sx={{ p: 2 }}>
-                  <Stack
-                    direction={{ xs: 'column', sm: 'row' }}
-                    justifyContent="space-between"
-                    alignItems={{ xs: 'flex-start', sm: 'center' }}
-                    spacing={1.5}
-                  >
-                    <Box>
-                      <Stack direction="row" spacing={1} alignItems="center">
-                        <Typography variant="body1" fontWeight={600}>
-                          {slot.label}
-                        </Typography>
-                        {newlyUploaded ? (
-                          <Chip size="small" color="success" label="Subido" />
-                        ) : alreadyOnFile ? (
-                          <Chip size="small" color="info" label="Ya registrado" />
-                        ) : slot.required ? (
-                          <Chip size="small" color="warning" label="Pendiente" />
-                        ) : (
-                          <Chip size="small" label="Opcional" />
-                        )}
-                      </Stack>
-                      <Typography variant="caption" color="text.secondary">
-                        {slot.helper}
+                <Stack
+                  key={slot.type}
+                  direction={{ xs: 'column', sm: 'row' }}
+                  justifyContent="space-between"
+                  alignItems={{ xs: 'flex-start', sm: 'center' }}
+                  spacing={1.5}
+                  sx={{ px: { xs: 2.5, sm: 3 }, py: 2 }}
+                >
+                  <Box>
+                    <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                      <Typography variant="body1" fontWeight={600}>
+                        {slot.label}
                       </Typography>
-                    </Box>
+                      {newlyUploaded ? (
+                        <Chip size="small" color="success" label="Subido" />
+                      ) : alreadyOnFile ? (
+                        <Chip size="small" color="info" label="Ya registrado" />
+                      ) : slot.required ? (
+                        <Chip size="small" color="warning" label="Pendiente" />
+                      ) : (
+                        <Chip size="small" variant="outlined" label="Opcional" />
+                      )}
+                    </Stack>
+                    <Typography variant="caption" color="text.secondary">
+                      {slot.helper}
+                    </Typography>
+                  </Box>
 
-                    <Button
-                      component="label"
-                      size="small"
-                      variant={newlyUploaded ? 'outlined' : 'contained'}
-                      startIcon={<UploadFileIcon />}
-                      disabled={uploadingSlot !== null}
-                    >
-                      {isUploading
-                        ? 'Subiendo…'
-                        : newlyUploaded || alreadyOnFile
-                          ? 'Reemplazar'
-                          : 'Subir Archivo'}
-                      <input
-                        type="file"
-                        hidden
-                        accept=".pdf,.png,.jpg,.jpeg"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file) void handleFileChange(slot.type, file);
-                          e.target.value = '';
-                        }}
-                      />
-                    </Button>
-                  </Stack>
-                </Paper>
+                  <Button
+                    component="label"
+                    size="small"
+                    variant={newlyUploaded || alreadyOnFile ? 'outlined' : 'contained'}
+                    startIcon={<UploadFileOutlinedIcon />}
+                    disabled={uploadingSlot !== null}
+                    sx={{ flexShrink: 0 }}
+                  >
+                    {isUploading
+                      ? 'Subiendo…'
+                      : newlyUploaded || alreadyOnFile
+                        ? 'Reemplazar'
+                        : 'Subir Archivo'}
+                    <input
+                      type="file"
+                      hidden
+                      accept=".pdf,.png,.jpg,.jpeg"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) void handleFileChange(slot.type, file);
+                        e.target.value = '';
+                      }}
+                    />
+                  </Button>
+                </Stack>
               );
             })}
           </Stack>

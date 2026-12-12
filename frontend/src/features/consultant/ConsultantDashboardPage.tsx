@@ -6,7 +6,6 @@ import {
   Box,
   Button,
   Chip,
-  CircularProgress,
   InputAdornment,
   LinearProgress,
   Paper,
@@ -24,17 +23,16 @@ import {
 import SearchIcon from '@mui/icons-material/Search';
 import LoginIcon from '@mui/icons-material/Login';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
+import DomainOutlinedIcon from '@mui/icons-material/DomainOutlined';
 import { api } from '@/api/endpoints';
 import { ApiError } from '@/api/client';
 import { useTenant } from '@/app/TenantContext';
 import type { ConsultantOtecSummary, PlanTier, TrafficLight } from '@/domain/nch2728';
-
-const TRAFFIC_META: Record<TrafficLight, { label: string; color: 'success' | 'warning' | 'error' }> =
-  {
-    verde: { label: 'Verde', color: 'success' },
-    amarillo: { label: 'Amarillo', color: 'warning' },
-    rojo: { label: 'Rojo', color: 'error' },
-  };
+import { TRAFFIC_LIGHT_DISPLAY } from '@/domain/statusLabels';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { TableEmptyRow } from '@/components/ui/EmptyState';
+import { SectionSkeleton, TableSkeleton } from '@/components/ui/LoadingSkeleton';
+import { monoSx, tabularSx, tokens } from '@/theme/tokens';
 
 const PLAN_LABELS: Record<PlanTier, string> = {
   trial: 'Prueba',
@@ -104,23 +102,16 @@ export function ConsultantDashboardPage() {
 
   return (
     <Stack spacing={3}>
-      <Box>
-        <Typography variant="h4" fontWeight={600}>
-          Panel Consultor NCh 2728 — Cartera Multi-OTEC
-        </Typography>
-        <Typography variant="body2" color="text.secondary">
-          Supervisa el Semáforo NCh 2728, fechas de Auditoría de Seguimiento y brechas críticas de
-          tus OTECs vinculadas ({currentYear}).
-        </Typography>
-      </Box>
+      <PageHeader
+        title="Panel Consultor NCh 2728 — Cartera Multi-OTEC"
+        subtitle={`Supervisa el Semáforo NCh 2728, fechas de Auditoría de Seguimiento y brechas críticas de tus OTECs vinculadas (${currentYear}).`}
+      />
 
       {portfolioQuery.isLoading ? (
-        <Paper variant="outlined" sx={{ p: 4 }}>
-          <Stack direction="row" spacing={2} alignItems="center">
-            <CircularProgress size={24} />
-            <Typography variant="body2">Cargando cartera de OTECs vinculadas…</Typography>
-          </Stack>
-        </Paper>
+        <Stack spacing={2.5}>
+          <SectionSkeleton lines={2} />
+          <TableSkeleton rows={4} />
+        </Stack>
       ) : isForbidden ? (
         <Alert severity="warning">
           No tienes membresías con rol de Consultor NCh 2728 activas. Pide a un OTEC que te vincule
@@ -132,53 +123,60 @@ export function ConsultantDashboardPage() {
         </Alert>
       ) : (
         <>
-          {/* KPI Strip */}
-          <Box
-            sx={{
-              display: 'grid',
-              gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(4, 1fr)' },
-              gap: 2,
-            }}
-          >
-            <Paper variant="outlined" sx={{ p: 2 }}>
-              <Typography variant="caption" color="text.secondary">
-                Total OTECs vinculadas
-              </Typography>
-              <Typography variant="h4" fontWeight={700}>
-                {stats.total}
-              </Typography>
-            </Paper>
-            <Paper variant="outlined" sx={{ p: 2 }}>
-              <Typography variant="caption" color="text.secondary">
-                Semáforo Verde / Amarillo / Rojo
-              </Typography>
-              <Stack direction="row" spacing={1} sx={{ mt: 1 }} flexWrap="wrap">
-                <Chip size="small" color="success" label={`${stats.verde} Verde`} />
-                <Chip size="small" color="warning" label={`${stats.amarillo} Amarillo`} />
-                <Chip size="small" color="error" label={`${stats.rojo} Rojo`} />
-              </Stack>
-            </Paper>
-            <Paper variant="outlined" sx={{ p: 2 }}>
-              <Typography variant="caption" color="text.secondary">
-                OTECs en riesgo (Rojo)
-              </Typography>
-              <Typography variant="h4" fontWeight={700} color={stats.rojo > 0 ? 'error.main' : 'text.primary'}>
-                {stats.rojo}
-              </Typography>
-            </Paper>
-            <Paper variant="outlined" sx={{ p: 2 }}>
-              <Typography variant="caption" color="text.secondary">
-                Auditoría de Seguimiento ≤ 30 días
-              </Typography>
-              <Typography
-                variant="h4"
-                fontWeight={700}
-                color={stats.auditSoon > 0 ? 'warning.main' : 'text.primary'}
-              >
-                {stats.auditSoon}
-              </Typography>
-            </Paper>
-          </Box>
+          {/* KPI Strip — Unified hairline grid */}
+          <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
+            <Box
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(4, 1fr)' },
+                gap: '1px',
+                bgcolor: tokens.colors.border,
+              }}
+            >
+              <Box sx={{ bgcolor: tokens.colors.surface, p: 2.25 }}>
+                <Typography variant="caption" color="text.secondary">
+                  Total OTECs vinculadas
+                </Typography>
+                <Typography variant="h3" sx={{ ...tabularSx, mt: 0.5 }}>
+                  {stats.total}
+                </Typography>
+              </Box>
+              <Box sx={{ bgcolor: tokens.colors.surface, p: 2.25 }}>
+                <Typography variant="caption" color="text.secondary">
+                  Semáforo Verde / Amarillo / Rojo
+                </Typography>
+                <Stack direction="row" spacing={0.75} sx={{ mt: 1 }} flexWrap="wrap" useFlexGap>
+                  <Chip size="small" color="success" label={`${stats.verde} Verde`} />
+                  <Chip size="small" color="warning" label={`${stats.amarillo} Amarillo`} />
+                  <Chip size="small" color="error" label={`${stats.rojo} Rojo`} />
+                </Stack>
+              </Box>
+              <Box sx={{ bgcolor: tokens.colors.surface, p: 2.25 }}>
+                <Typography variant="caption" color="text.secondary">
+                  OTECs en riesgo (Rojo)
+                </Typography>
+                <Typography
+                  variant="h3"
+                  color={stats.rojo > 0 ? 'error.main' : 'text.primary'}
+                  sx={{ ...tabularSx, mt: 0.5 }}
+                >
+                  {stats.rojo}
+                </Typography>
+              </Box>
+              <Box sx={{ bgcolor: tokens.colors.surface, p: 2.25 }}>
+                <Typography variant="caption" color="text.secondary">
+                  Auditoría de Seguimiento ≤ 30 días
+                </Typography>
+                <Typography
+                  variant="h3"
+                  color={stats.auditSoon > 0 ? 'warning.main' : 'text.primary'}
+                  sx={{ ...tabularSx, mt: 0.5 }}
+                >
+                  {stats.auditSoon}
+                </Typography>
+              </Box>
+            </Box>
+          </Paper>
 
           {/* Search & Traffic Light Filters */}
           <Paper variant="outlined" sx={{ p: 2 }}>
@@ -191,9 +189,10 @@ export function ConsultantDashboardPage() {
               <TextField
                 size="small"
                 placeholder="Buscar por nombre del OTEC o RUT…"
+                inputProps={{ 'aria-label': 'Buscar OTEC por nombre o RUT' }}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                sx={{ minWidth: { sm: 300 } }}
+                sx={{ minWidth: { sm: 320 } }}
                 InputProps={{
                   startAdornment: (
                     <InputAdornment position="start">
@@ -202,7 +201,7 @@ export function ConsultantDashboardPage() {
                   ),
                 }}
               />
-              <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+              <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
                 {(
                   [
                     { key: 'all', label: `Todos (${stats.total})` },
@@ -219,7 +218,7 @@ export function ConsultantDashboardPage() {
                       trafficFilter === item.key
                         ? item.key === 'all'
                           ? 'primary'
-                          : TRAFFIC_META[item.key].color
+                          : TRAFFIC_LIGHT_DISPLAY[item.key].color
                         : 'default'
                     }
                     variant={trafficFilter === item.key ? 'filled' : 'outlined'}
@@ -245,16 +244,15 @@ export function ConsultantDashboardPage() {
               </TableHead>
               <TableBody>
                 {filteredOtecs.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={6} align="center" sx={{ py: 4 }}>
-                      <Typography variant="body2" color="text.secondary">
-                        No hay OTECs que coincidan con los filtros actuales.
-                      </Typography>
-                    </TableCell>
-                  </TableRow>
+                  <TableEmptyRow
+                    colSpan={6}
+                    icon={<DomainOutlinedIcon fontSize="small" />}
+                    title="No hay OTECs que coincidan con los filtros actuales"
+                    description="Ajusta el término de búsqueda o selecciona otro estado del Semáforo NCh 2728."
+                  />
                 ) : (
                   filteredOtecs.map((otec) => {
-                    const traffic = TRAFFIC_META[otec.traffic_light];
+                    const traffic = TRAFFIC_LIGHT_DISPLAY[otec.traffic_light];
                     const isActive = otec.organization_id === activeOrganizationId;
                     const alertSummary = otec.alerts.map((a) => a.message).join(' • ');
 
@@ -266,12 +264,12 @@ export function ConsultantDashboardPage() {
                               <Typography variant="body2" fontWeight={600}>
                                 {otec.brand_name || otec.legal_name}
                               </Typography>
-                              {isActive && (
-                                <Chip size="small" label="Activa" color="primary" variant="outlined" />
-                              )}
+                              {isActive && <Chip size="small" label="Activa" color="primary" />}
                             </Stack>
                             <Typography variant="caption" color="text.secondary">
-                              {otec.rut}
+                              <Typography component="span" variant="caption" sx={monoSx}>
+                                {otec.rut}
+                              </Typography>
                               {otec.certifying_body ? ` · ${otec.certifying_body}` : ''}
                             </Typography>
                           </Stack>
@@ -287,8 +285,10 @@ export function ConsultantDashboardPage() {
 
                         <TableCell>
                           {otec.next_audit_date ? (
-                            <Stack spacing={0.25}>
-                              <Typography variant="body2">{otec.next_audit_date}</Typography>
+                            <Stack spacing={0.5}>
+                              <Typography variant="body2" sx={tabularSx}>
+                                {otec.next_audit_date}
+                              </Typography>
                               {otec.days_until_audit != null && (
                                 <Chip
                                   size="small"
@@ -313,16 +313,16 @@ export function ConsultantDashboardPage() {
                         <TableCell sx={{ minWidth: 170 }}>
                           <Stack spacing={0.5}>
                             <Stack direction="row" spacing={1} alignItems="center">
-                              <Typography variant="body2" fontWeight={700}>
+                              <Typography variant="body2" fontWeight={700} sx={tabularSx}>
                                 {otec.readiness_score}%
                               </Typography>
-                              <Chip size="small" label={traffic.label} color={traffic.color} />
+                              <Chip size="small" label={traffic.shortLabel} color={traffic.color} />
                             </Stack>
                             <LinearProgress
                               variant="determinate"
                               value={Math.min(100, Math.max(0, otec.readiness_score))}
                               color={traffic.color}
-                              sx={{ height: 6, borderRadius: 1 }}
+                              sx={{ height: 6 }}
                             />
                           </Stack>
                         </TableCell>
@@ -333,7 +333,6 @@ export function ConsultantDashboardPage() {
                               <Chip
                                 size="small"
                                 color="error"
-                                variant="outlined"
                                 icon={<WarningAmberIcon />}
                                 label={`${otec.overdue_capas_count} NC vencidas`}
                               />
@@ -342,7 +341,6 @@ export function ConsultantDashboardPage() {
                               <Chip
                                 size="small"
                                 color="warning"
-                                variant="outlined"
                                 label={`${otec.pending_relators_count} relatores pend.`}
                               />
                             )}
@@ -350,12 +348,13 @@ export function ConsultantDashboardPage() {
                               <Chip
                                 size="small"
                                 color="warning"
-                                variant="outlined"
                                 label={`${otec.incomplete_course_runs_count} carpetas incomp.`}
                               />
                             )}
                             {otec.open_gaps_count > 0 ? (
-                              <Tooltip title={alertSummary || `${otec.open_gaps_count} brechas abiertas`}>
+                              <Tooltip
+                                title={alertSummary || `${otec.open_gaps_count} brechas abiertas`}
+                              >
                                 <Chip
                                   size="small"
                                   variant="outlined"
@@ -363,7 +362,7 @@ export function ConsultantDashboardPage() {
                                 />
                               </Tooltip>
                             ) : (
-                              <Typography variant="caption" color="success.main" fontWeight={600}>
+                              <Typography variant="caption" color="success.dark" fontWeight={600}>
                                 Sin alertas críticas
                               </Typography>
                             )}

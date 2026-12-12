@@ -11,6 +11,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  Divider,
   LinearProgress,
   Paper,
   Stack,
@@ -26,16 +27,22 @@ import {
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
-import UploadFileIcon from '@mui/icons-material/UploadFile';
-import GroupAddIcon from '@mui/icons-material/GroupAdd';
+import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined';
+import GroupAddOutlinedIcon from '@mui/icons-material/GroupAddOutlined';
 import QrCode2Icon from '@mui/icons-material/QrCode2';
-import WorkspacePremiumIcon from '@mui/icons-material/WorkspacePremium';
-import LockIcon from '@mui/icons-material/Lock';
+import WorkspacePremiumOutlinedIcon from '@mui/icons-material/WorkspacePremiumOutlined';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
+import PeopleOutlineIcon from '@mui/icons-material/PeopleOutline';
 import { api } from '@/api/endpoints';
 import { ApiError } from '@/api/client';
 import { QrCodeBox } from '@/components/QrCodeBox';
 import { UpgradePlanDialog } from '@/features/billing/UpgradePlanDialog';
 import type { DiplomaPayload, Participant, SurveyLinksResult } from '@/domain/nch2728';
+import { COURSE_RUN_STATUS_DISPLAY } from '@/domain/statusLabels';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { TableEmptyRow } from '@/components/ui/EmptyState';
+import { SectionSkeleton, TableSkeleton } from '@/components/ui/LoadingSkeleton';
+import { monoSx, tabularSx } from '@/theme/tokens';
 import { BulkParticipantsDialog } from './BulkParticipantsDialog';
 import { DiplomaPrintDialog } from './DiplomaPrintDialog';
 
@@ -169,15 +176,22 @@ export function CourseRunDetailPage() {
   };
 
   if (detailQuery.isLoading) {
-    return <LinearProgress />;
+    return (
+      <Stack spacing={3}>
+        <SectionSkeleton lines={3} />
+        <TableSkeleton rows={4} />
+      </Stack>
+    );
   }
 
   if (detailQuery.isError || !detailQuery.data) {
     return (
       <Stack spacing={2}>
-        <Button startIcon={<ArrowBackIcon />} onClick={() => navigate('/cursos')}>
-          Volver a Cursos
-        </Button>
+        <Box>
+          <Button size="small" startIcon={<ArrowBackIcon />} onClick={() => navigate('/cursos')}>
+            Volver a Cursos
+          </Button>
+        </Box>
         <Alert severity="error">
           No se pudo cargar la Carpeta del Curso: {getErrorMessage(detailQuery.error)}
         </Alert>
@@ -187,9 +201,17 @@ export function CourseRunDetailPage() {
 
   const { course_run: run, course, relator, relator_warning, checklist } = detailQuery.data;
   const participants: Participant[] = participantsQuery.data?.data ?? [];
+  const statusInfo = COURSE_RUN_STATUS_DISPLAY[run.status] ?? {
+    label: run.status,
+    color: 'default' as const,
+  };
 
   const checklistItems = [
-    { key: 'syllabus_linked', label: 'Diseño instruccional vinculado', done: checklist.syllabus_linked },
+    {
+      key: 'syllabus_linked',
+      label: 'Diseño instruccional vinculado',
+      done: checklist.syllabus_linked,
+    },
     {
       key: 'relator_habilitado',
       label: 'Relator asignado con carpeta vigente (Habilitado)',
@@ -220,59 +242,73 @@ export function CourseRunDetailPage() {
 
   return (
     <Stack spacing={3}>
-      <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" spacing={2}>
-        <Box>
+      <PageHeader
+        leading={
           <Button
             size="small"
+            variant="text"
             startIcon={<ArrowBackIcon />}
             onClick={() => navigate('/cursos')}
-            sx={{ mb: 1 }}
+            sx={{ px: 0.5, ml: -0.5 }}
           >
             Volver a Cursos
           </Button>
-          <Typography variant="h5" fontWeight={600}>
-            Carpeta del Curso: {course.name}
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            {course.sence_code ? `Código SENCE: ${course.sence_code} · ` : ''}
+        }
+        title={`Carpeta del Curso: ${course.name}`}
+        clauseTag={statusInfo.label}
+        subtitle={
+          <>
+            {course.sence_code ? (
+              <>
+                Código SENCE:{' '}
+                <Typography component="span" variant="body2" sx={monoSx}>
+                  {course.sence_code}
+                </Typography>
+                {' · '}
+              </>
+            ) : null}
             {course.duration_hours} hrs · {run.starts_on}
             {run.ends_on ? ` al ${run.ends_on}` : ''}
             {run.client_company ? ` · Cliente: ${run.client_company}` : ''}
             {run.otic_name ? ` · OTIC: ${run.otic_name}` : ''}
-          </Typography>
-        </Box>
-
-        <Stack direction="row" spacing={1} alignItems="flex-start" flexWrap="wrap" useFlexGap>
-          <Button
-            variant="outlined"
-            startIcon={<QrCode2Icon />}
-            disabled={surveyLinksMutation.isPending}
-            onClick={() => surveyLinksMutation.mutate()}
-          >
-            QR Encuestas
-          </Button>
-          <Button
-            variant="contained"
-            color="primary"
-            startIcon={<WorkspacePremiumIcon />}
-            disabled={issueDiplomasMutation.isPending}
-            onClick={() => issueDiplomasMutation.mutate()}
-          >
-            {issueDiplomasMutation.isPending ? 'Emitiendo…' : 'Emitir Diplomas'}
-          </Button>
-          {run.status !== 'closed' && (
+          </>
+        }
+        actions={
+          <>
             <Button
               variant="outlined"
-              color="success"
-              startIcon={<LockIcon />}
-              disabled={closeRunMutation.isPending}
-              onClick={() => closeRunMutation.mutate()}
+              size="small"
+              startIcon={<QrCode2Icon />}
+              disabled={surveyLinksMutation.isPending}
+              onClick={() => surveyLinksMutation.mutate()}
             >
-              Cerrar Curso
+              QR Encuestas
             </Button>
-          )}
-        </Stack>
-      </Stack>
+            <Button
+              variant="contained"
+              size="small"
+              color="primary"
+              startIcon={<WorkspacePremiumOutlinedIcon />}
+              disabled={issueDiplomasMutation.isPending}
+              onClick={() => issueDiplomasMutation.mutate()}
+            >
+              {issueDiplomasMutation.isPending ? 'Emitiendo…' : 'Emitir Diplomas'}
+            </Button>
+            {run.status !== 'closed' && (
+              <Button
+                variant="outlined"
+                size="small"
+                color="success"
+                startIcon={<LockOutlinedIcon />}
+                disabled={closeRunMutation.isPending}
+                onClick={() => closeRunMutation.mutate()}
+              >
+                Cerrar Curso
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {actionError && (
         <Alert severity="error" onClose={() => setActionError(null)}>
@@ -288,12 +324,10 @@ export function CourseRunDetailPage() {
       )}
 
       {/* 6-Item Clause 8 Checklist Card */}
-      <Paper variant="outlined" sx={{ p: 2.5 }}>
+      <Paper variant="outlined" sx={{ p: { xs: 2.5, sm: 3 } }}>
         <Stack spacing={2}>
           <Stack direction="row" justifyContent="space-between" alignItems="center">
-            <Typography variant="subtitle1" fontWeight={600}>
-              Checklist Cláusula 8 (Evidencias de Ejecución)
-            </Typography>
+            <Typography variant="h6">Checklist Cláusula 8 (Evidencias de Ejecución)</Typography>
             <Chip
               size="small"
               color={completedCount === 6 ? 'success' : 'warning'}
@@ -310,21 +344,30 @@ export function CourseRunDetailPage() {
               display: 'grid',
               gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
               gap: 1.5,
+              pt: 0.5,
             }}
           >
             {checklistItems.map((item) => (
-              <Stack key={item.key} direction="row" spacing={1} alignItems="center">
+              <Stack key={item.key} direction="row" spacing={1.25} alignItems="center">
                 {item.done ? (
                   <CheckCircleIcon color="success" fontSize="small" />
                 ) : (
                   <RadioButtonUncheckedIcon color="warning" fontSize="small" />
                 )}
-                <Typography variant="body2">{item.label}</Typography>
+                <Typography
+                  variant="body2"
+                  color={item.done ? 'text.primary' : 'text.secondary'}
+                  fontWeight={item.done ? 500 : 400}
+                >
+                  {item.label}
+                </Typography>
               </Stack>
             ))}
           </Box>
 
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} pt={1}>
+          <Divider />
+
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
             <input
               ref={attendanceInputRef}
               type="file"
@@ -339,7 +382,7 @@ export function CourseRunDetailPage() {
             <Button
               size="small"
               variant="outlined"
-              startIcon={<UploadFileIcon />}
+              startIcon={<UploadFileOutlinedIcon />}
               disabled={uploadingKind !== null}
               onClick={() => attendanceInputRef.current?.click()}
             >
@@ -364,7 +407,7 @@ export function CourseRunDetailPage() {
             <Button
               size="small"
               variant="outlined"
-              startIcon={<UploadFileIcon />}
+              startIcon={<UploadFileOutlinedIcon />}
               disabled={uploadingKind !== null}
               onClick={() => gradesInputRef.current?.click()}
             >
@@ -379,12 +422,16 @@ export function CourseRunDetailPage() {
       </Paper>
 
       {/* Participants Table */}
-      <Paper variant="outlined" sx={{ p: 2.5 }}>
-        <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" mb={2} spacing={1}>
+      <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          justifyContent="space-between"
+          alignItems={{ xs: 'flex-start', sm: 'center' }}
+          spacing={1.5}
+          sx={{ px: { xs: 2.5, sm: 3 }, py: 2 }}
+        >
           <Box>
-            <Typography variant="subtitle1" fontWeight={600}>
-              Nómina de Participantes ({participants.length})
-            </Typography>
+            <Typography variant="h6">Nómina de Participantes ({participants.length})</Typography>
             <Typography variant="caption" color="text.secondary">
               Edita asistencia (%) y nota final (1,0 a 7,0) directamente en la tabla.
             </Typography>
@@ -392,12 +439,14 @@ export function CourseRunDetailPage() {
           <Button
             size="small"
             variant="contained"
-            startIcon={<GroupAddIcon />}
+            startIcon={<GroupAddOutlinedIcon />}
             onClick={() => setBulkOpen(true)}
           >
             Importar CSV / Pegar Nómina
           </Button>
         </Stack>
+
+        <Divider />
 
         {participantsQuery.isLoading && <LinearProgress />}
 
@@ -415,13 +464,12 @@ export function CourseRunDetailPage() {
             </TableHead>
             <TableBody>
               {participants.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={6} align="center" sx={{ py: 3 }}>
-                    <Typography variant="body2" color="text.secondary">
-                      Sin participantes cargados. Usa &ldquo;Importar CSV / Pegar Nómina&rdquo;.
-                    </Typography>
-                  </TableCell>
-                </TableRow>
+                <TableEmptyRow
+                  colSpan={6}
+                  icon={<PeopleOutlineIcon fontSize="small" />}
+                  title="Sin participantes cargados en esta ejecución"
+                  description="Usa «Importar CSV / Pegar Nómina» arriba para cargar alumnos desde Excel con validación automática de RUT chileno (módulo 11)."
+                />
               ) : (
                 participants.map((p) => (
                   <TableRow key={p.id} hover>
@@ -435,13 +483,19 @@ export function CourseRunDetailPage() {
                         </Typography>
                       )}
                     </TableCell>
-                    <TableCell>{p.rut}</TableCell>
-                    <TableCell sx={{ width: 120 }}>
+                    <TableCell sx={monoSx}>{p.rut}</TableCell>
+                    <TableCell sx={{ width: 130 }}>
                       <TextField
                         size="small"
                         type="number"
                         defaultValue={p.attendance_pct ?? ''}
-                        inputProps={{ min: 0, max: 100, step: 1 }}
+                        inputProps={{
+                          min: 0,
+                          max: 100,
+                          step: 1,
+                          'aria-label': `Asistencia de ${p.full_name}`,
+                        }}
+                        sx={tabularSx}
                         onBlur={(e) => {
                           const val = e.target.value === '' ? null : Number(e.target.value);
                           if (val !== (p.attendance_pct ?? null)) {
@@ -453,12 +507,18 @@ export function CourseRunDetailPage() {
                         }}
                       />
                     </TableCell>
-                    <TableCell sx={{ width: 110 }}>
+                    <TableCell sx={{ width: 120 }}>
                       <TextField
                         size="small"
                         type="number"
                         defaultValue={p.final_grade ?? ''}
-                        inputProps={{ min: 1, max: 7, step: 0.1 }}
+                        inputProps={{
+                          min: 1,
+                          max: 7,
+                          step: 0.1,
+                          'aria-label': `Nota final de ${p.full_name}`,
+                        }}
+                        sx={tabularSx}
                         onBlur={(e) => {
                           const val = e.target.value === '' ? null : Number(e.target.value);
                           if (val !== (p.final_grade ?? null)) {
@@ -474,6 +534,9 @@ export function CourseRunDetailPage() {
                       <Checkbox
                         size="small"
                         checked={Boolean(p.passed)}
+                        inputProps={{
+                          'aria-label': `Aprobado ${p.full_name}`,
+                        }}
                         onChange={(e) =>
                           updateParticipantMutation.mutate({
                             participantId: p.id,
@@ -484,7 +547,7 @@ export function CourseRunDetailPage() {
                     </TableCell>
                     <TableCell>
                       {p.diploma_code ? (
-                        <Chip size="small" color="success" label={p.diploma_code} />
+                        <Chip size="small" color="success" label={p.diploma_code} sx={monoSx} />
                       ) : (
                         <Typography variant="caption" color="text.secondary">
                           Pendiente

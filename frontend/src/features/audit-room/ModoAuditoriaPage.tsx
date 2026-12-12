@@ -6,7 +6,6 @@ import {
   Box,
   Button,
   Chip,
-  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -32,19 +31,19 @@ import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import CheckIcon from '@mui/icons-material/Check';
 import BlockIcon from '@mui/icons-material/Block';
-import FolderZipIcon from '@mui/icons-material/FolderZip';
+import FolderZipOutlinedIcon from '@mui/icons-material/FolderZipOutlined';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
+import LinkIcon from '@mui/icons-material/Link';
 import { api } from '@/api/endpoints';
 import { ApiError } from '@/api/client';
 import { useTenant } from '@/app/TenantContext';
 import { UpgradePlanDialog } from '@/features/billing/UpgradePlanDialog';
-import { CLAUSE_LABELS, type CreateAuditRoomResult, type TrafficLight } from '@/domain/nch2728';
-
-const TRAFFIC_COLOR: Record<TrafficLight, 'success' | 'warning' | 'error'> = {
-  verde: 'success',
-  amarillo: 'warning',
-  rojo: 'error',
-};
+import { CLAUSE_LABELS, type CreateAuditRoomResult } from '@/domain/nch2728';
+import { TRAFFIC_LIGHT_DISPLAY } from '@/domain/statusLabels';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { SectionSkeleton, TableSkeleton } from '@/components/ui/LoadingSkeleton';
+import { monoSx, tabularSx, tokens } from '@/theme/tokens';
 
 function toAbsoluteUrl(pathOrUrl: string): string {
   if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl;
@@ -182,155 +181,182 @@ export function ModoAuditoriaPage() {
 
   return (
     <Stack spacing={3}>
-      <Box>
-        <Typography variant="h4" fontWeight={600}>
-          Modo Auditoría y Sala de Auditoría
-        </Typography>
-        <Typography variant="body2" color="text.secondary">
-          Evaluación determinista de cumplimiento NCh 2728:2015 (Cláusulas 4 a 10) y acceso de solo
-          lectura con PIN para auditores externos acreditados INN.
-        </Typography>
-      </Box>
+      <PageHeader
+        title="Modo Auditoría y Sala de Auditoría"
+        clauseTag="Cláusulas 4–10"
+        subtitle="Evaluación determinista de cumplimiento NCh 2728:2015 y portal de solo lectura con PIN para auditores externos acreditados INN."
+      />
 
-      {/* Semáforo NCh 2728 Hero + Per-Clause Breakdown */}
-      <Paper variant="outlined" sx={{ p: 3 }}>
-        {readinessQuery.isLoading ? (
-          <Stack direction="row" spacing={2} alignItems="center">
-            <CircularProgress size={24} />
-            <Typography variant="body2">Calculando Semáforo NCh 2728…</Typography>
-          </Stack>
-        ) : readinessQuery.isError ? (
-          <Alert severity="error">No se pudo cargar el reporte de preparación para auditoría.</Alert>
-        ) : readiness ? (
-          <Stack spacing={3}>
-            <Stack
-              direction={{ xs: 'column', md: 'row' }}
-              justifyContent="space-between"
-              alignItems={{ xs: 'flex-start', md: 'center' }}
-              spacing={2}
-            >
-              <Box>
-                <Typography variant="h6">Semáforo NCh 2728 — Ciclo {readiness.year}</Typography>
-                <Typography variant="body2" color="text.secondary">
-                  Actualizado: {new Date(readiness.computed_at).toLocaleString('es-CL')}
-                </Typography>
-              </Box>
-              <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
-                <Typography variant="h3" fontWeight={700}>
-                  {readiness.score}%
-                </Typography>
-                <Chip
-                  label={readiness.traffic_light.toUpperCase()}
-                  color={TRAFFIC_COLOR[readiness.traffic_light]}
-                />
-                {readiness.days_until_audit != null && (
+      {/* Semáforo NCh 2728 + Per-Clause Breakdown (hairline grid, zero nested cards) */}
+      {readinessQuery.isLoading ? (
+        <SectionSkeleton lines={4} />
+      ) : readinessQuery.isError ? (
+        <Alert severity="error">No se pudo cargar el reporte de preparación para auditoría.</Alert>
+      ) : readiness ? (
+        <Paper variant="outlined">
+          <Box sx={{ p: { xs: 2.5, sm: 3 } }}>
+            <Stack spacing={2.5}>
+              <Stack
+                direction={{ xs: 'column', md: 'row' }}
+                justifyContent="space-between"
+                alignItems={{ xs: 'flex-start', md: 'center' }}
+                spacing={2}
+              >
+                <Box>
+                  <Typography variant="h6">Semáforo NCh 2728 — Ciclo {readiness.year}</Typography>
+                  <Typography variant="body2" color="text.secondary" sx={tabularSx}>
+                    Actualizado: {new Date(readiness.computed_at).toLocaleString('es-CL')}
+                  </Typography>
+                </Box>
+                <Stack direction="row" spacing={1.25} alignItems="center" flexWrap="wrap" useFlexGap>
+                  <Typography variant="h3" sx={tabularSx}>
+                    {readiness.score}%
+                  </Typography>
                   <Chip
-                    variant="outlined"
-                    color={readiness.days_until_audit <= 30 ? 'warning' : 'info'}
-                    label={
-                      readiness.days_until_audit >= 0
-                        ? `${readiness.days_until_audit} días para Auditoría de Seguimiento`
-                        : `Auditoría vencida hace ${Math.abs(readiness.days_until_audit)} días`
-                    }
+                    label={TRAFFIC_LIGHT_DISPLAY[readiness.traffic_light].label}
+                    color={TRAFFIC_LIGHT_DISPLAY[readiness.traffic_light].color}
                   />
-                )}
+                  {readiness.days_until_audit != null && (
+                    <Chip
+                      variant="outlined"
+                      color={readiness.days_until_audit <= 30 ? 'warning' : 'info'}
+                      label={
+                        readiness.days_until_audit >= 0
+                          ? `${readiness.days_until_audit} días para Auditoría de Seguimiento`
+                          : `Auditoría vencida hace ${Math.abs(readiness.days_until_audit)} días`
+                      }
+                    />
+                  )}
+                </Stack>
               </Stack>
+
+              <LinearProgress
+                variant="determinate"
+                value={Math.min(100, Math.max(0, readiness.score))}
+                color={TRAFFIC_LIGHT_DISPLAY[readiness.traffic_light].color}
+                sx={{ height: 8 }}
+              />
+
+              {/* Per-clause breakdown — Unified hairline grid */}
+              {readiness.clauses.length > 0 && (
+                <Box sx={{ pt: 0.5 }}>
+                  <Typography variant="subtitle1" sx={{ mb: 1.5 }}>
+                    Desglose por Cláusula (Cláusulas 4–10)
+                  </Typography>
+                  <Box
+                    sx={{
+                      display: 'grid',
+                      gridTemplateColumns: {
+                        xs: '1fr',
+                        sm: 'repeat(2, 1fr)',
+                        md: 'repeat(4, 1fr)',
+                      },
+                      gap: '1px',
+                      bgcolor: tokens.colors.border,
+                      border: `1px solid ${tokens.colors.border}`,
+                      borderRadius: `${tokens.radii.sm}px`,
+                      overflow: 'hidden',
+                    }}
+                  >
+                    {readiness.clauses.map((cl) => {
+                      const pct = cl.max_score > 0 ? Math.round((cl.score / cl.max_score) * 100) : 0;
+                      const clColor = TRAFFIC_LIGHT_DISPLAY[cl.traffic_light].color;
+                      return (
+                        <Box
+                          key={cl.clause}
+                          sx={{
+                            bgcolor: tokens.colors.surface,
+                            p: 1.75,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            justifyContent: 'space-between',
+                            gap: 1,
+                          }}
+                        >
+                          <Box>
+                            <Stack direction="row" justifyContent="space-between" alignItems="center">
+                              <Typography variant="subtitle2">Cláusula {cl.clause}</Typography>
+                              <Chip
+                                size="small"
+                                label={`${cl.score}/${cl.max_score}`}
+                                color={clColor}
+                              />
+                            </Stack>
+                            <Typography
+                              variant="caption"
+                              color="text.secondary"
+                              sx={{ display: 'block', mt: 0.5 }}
+                            >
+                              {CLAUSE_LABELS[cl.clause]}
+                            </Typography>
+                          </Box>
+                          <LinearProgress
+                            variant="determinate"
+                            value={pct}
+                            color={clColor}
+                            sx={{ height: 6 }}
+                          />
+                        </Box>
+                      );
+                    })}
+                  </Box>
+                </Box>
+              )}
             </Stack>
+          </Box>
 
-            <LinearProgress
-              variant="determinate"
-              value={Math.min(100, Math.max(0, readiness.score))}
-              color={TRAFFIC_COLOR[readiness.traffic_light]}
-              sx={{ height: 10, borderRadius: 1 }}
-            />
+          <Divider />
 
-            {/* Per-clause breakdown */}
-            <Box>
-              <Typography variant="subtitle1" fontWeight={600} gutterBottom>
-                Desglose por Cláusula (Cláusulas 4–10)
-              </Typography>
-              <Box
+          {/* Clickable Gaps */}
+          <Box sx={{ p: { xs: 2.5, sm: 3 } }}>
+            <Typography variant="subtitle1" sx={{ mb: 1.5 }}>
+              Brechas Detectadas ({readiness.gaps.length})
+            </Typography>
+            {readiness.gaps.length === 0 ? (
+              <Alert severity="success">
+                Excelente. No se detectaron brechas para el ciclo {readiness.year}.
+              </Alert>
+            ) : (
+              <List
+                dense
+                disablePadding
                 sx={{
-                  display: 'grid',
-                  gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(4, 1fr)' },
-                  gap: 1.5,
+                  border: `1px solid ${tokens.colors.border}`,
+                  borderRadius: `${tokens.radii.sm}px`,
+                  overflow: 'hidden',
                 }}
               >
-                {readiness.clauses.map((cl) => {
-                  const pct = cl.max_score > 0 ? Math.round((cl.score / cl.max_score) * 100) : 0;
-                  return (
-                    <Paper key={cl.clause} variant="outlined" sx={{ p: 1.5 }}>
-                      <Stack spacing={0.75}>
-                        <Stack direction="row" justifyContent="space-between" alignItems="center">
-                          <Typography variant="subtitle2" fontWeight={600}>
-                            Cláusula {cl.clause}
-                          </Typography>
-                          <Chip
-                            size="small"
-                            label={`${cl.score}/${cl.max_score}`}
-                            color={TRAFFIC_COLOR[cl.traffic_light]}
-                          />
-                        </Stack>
-                        <Typography variant="caption" color="text.secondary">
-                          {CLAUSE_LABELS[cl.clause]}
-                        </Typography>
-                        <LinearProgress
-                          variant="determinate"
-                          value={pct}
-                          color={TRAFFIC_COLOR[cl.traffic_light]}
-                          sx={{ height: 6, borderRadius: 1 }}
-                        />
-                      </Stack>
-                    </Paper>
-                  );
-                })}
-              </Box>
-            </Box>
-
-            <Divider />
-
-            {/* Clickable Gaps */}
-            <Box>
-              <Typography variant="subtitle1" fontWeight={600} gutterBottom>
-                Brechas Detectadas ({readiness.gaps.length})
-              </Typography>
-              {readiness.gaps.length === 0 ? (
-                <Alert severity="success">
-                  Excelente. No se detectaron brechas para el ciclo {readiness.year}.
-                </Alert>
-              ) : (
-                <List dense disablePadding>
-                  {readiness.gaps.map((gap, idx) => (
-                    <ListItemButton
-                      key={`${gap.clause}-${idx}`}
-                      component={RouterLink}
-                      to={gap.action_route}
-                      divider={idx < readiness.gaps.length - 1}
-                    >
-                      <ListItemText
-                        primary={gap.message}
-                        secondary={`Cláusula ${gap.clause}: ${CLAUSE_LABELS[gap.clause]}`}
+                {readiness.gaps.map((gap, idx) => (
+                  <ListItemButton
+                    key={`${gap.clause}-${idx}`}
+                    component={RouterLink}
+                    to={gap.action_route}
+                    divider={idx < readiness.gaps.length - 1}
+                    sx={{ py: 1.25, px: 2 }}
+                  >
+                    <ListItemText
+                      primary={gap.message}
+                      primaryTypographyProps={{ fontWeight: 500 }}
+                      secondary={`Cláusula ${gap.clause}: ${CLAUSE_LABELS[gap.clause]}`}
+                    />
+                    <Stack direction="row" spacing={1} alignItems="center" sx={{ ml: 2, flexShrink: 0 }}>
+                      <Chip
+                        size="small"
+                        label={gap.severity === 'high' ? 'Alta' : 'Media'}
+                        color={gap.severity === 'high' ? 'error' : 'warning'}
                       />
-                      <Stack direction="row" spacing={1} alignItems="center">
-                        <Chip
-                          size="small"
-                          label={gap.severity === 'high' ? 'Alta' : 'Media'}
-                          color={gap.severity === 'high' ? 'error' : 'warning'}
-                          variant="outlined"
-                        />
-                        <ArrowForwardIcon fontSize="small" color="action" />
-                      </Stack>
-                    </ListItemButton>
-                  ))}
-                </List>
-              )}
-            </Box>
-          </Stack>
-        ) : null}
-      </Paper>
+                      <ArrowForwardIcon fontSize="small" color="action" />
+                    </Stack>
+                  </ListItemButton>
+                ))}
+              </List>
+            )}
+          </Box>
+        </Paper>
+      ) : null}
 
       {/* Archivo Anual de Evidencias (ZIP — Plan Pro) */}
-      <Paper variant="outlined" sx={{ p: 3 }}>
+      <Paper variant="outlined" sx={{ p: { xs: 2.5, sm: 3 } }}>
         <Stack
           direction={{ xs: 'column', sm: 'row' }}
           justifyContent="space-between"
@@ -341,10 +367,10 @@ export function ModoAuditoriaPage() {
             <Stack direction="row" spacing={1} alignItems="center">
               <Typography variant="h6">Archivo Anual de Evidencias (ZIP 1-Clic)</Typography>
               {!canExportZip && (
-                <Chip size="small" label="Plan Pro" color="secondary" variant="outlined" />
+                <Chip size="small" label="Plan Pro" color="primary" />
               )}
             </Stack>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, maxWidth: '68ch' }}>
               Exporta en un solo archivo ZIP estructurado (Cláusulas 4–10) todas las evidencias del
               ciclo {currentYear} para respaldo de 3 años y Auditoría de Seguimiento.
             </Typography>
@@ -352,9 +378,10 @@ export function ModoAuditoriaPage() {
           <Button
             variant={canExportZip ? 'contained' : 'outlined'}
             size="small"
-            startIcon={canExportZip ? <FolderZipIcon /> : <LockOutlinedIcon />}
+            startIcon={canExportZip ? <FolderZipOutlinedIcon /> : <LockOutlinedIcon />}
             disabled={exportingZip || subQuery.isLoading}
             onClick={() => void handleExportAnnualZip()}
+            sx={{ flexShrink: 0 }}
           >
             {exportingZip ? 'Generando ZIP…' : `Exportar ZIP ${currentYear}`}
           </Button>
@@ -367,101 +394,112 @@ export function ModoAuditoriaPage() {
       </Paper>
 
       {/* Sala de Auditoría Manager */}
-      <Paper variant="outlined" sx={{ p: 3 }}>
-        <Stack
-          direction={{ xs: 'column', sm: 'row' }}
-          justifyContent="space-between"
-          alignItems={{ xs: 'flex-start', sm: 'center' }}
-          spacing={2}
-          sx={{ mb: 2 }}
-        >
-          <Box>
-            <Typography variant="h6">Sala de Auditoría (Enlaces con PIN)</Typography>
-            <Typography variant="body2" color="text.secondary">
-              Crea un acceso temporal de solo lectura protegido con PIN de 6 dígitos para el auditor
-              externo.
-            </Typography>
-          </Box>
-          <Button
-            variant="contained"
-            size="small"
-            startIcon={<AddLinkIcon />}
-            onClick={() => {
-              setCreatedRoom(null);
-              setCreateOpen(true);
-            }}
+      {roomsQuery.isLoading ? (
+        <TableSkeleton rows={3} />
+      ) : (
+        <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            justifyContent="space-between"
+            alignItems={{ xs: 'flex-start', sm: 'center' }}
+            spacing={2}
+            sx={{ px: { xs: 2.5, sm: 3 }, py: 2.25 }}
           >
-            Crear Sala de Auditoría
-          </Button>
-        </Stack>
-
-        {roomsQuery.isLoading ? (
-          <Stack direction="row" spacing={2} alignItems="center">
-            <CircularProgress size={20} />
-            <Typography variant="body2">Cargando Salas de Auditoría…</Typography>
+            <Box>
+              <Typography variant="h6">Sala de Auditoría (Enlaces con PIN)</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+                Crea un acceso temporal de solo lectura protegido con PIN de 6 dígitos para el
+                auditor externo.
+              </Typography>
+            </Box>
+            <Button
+              variant="contained"
+              size="small"
+              startIcon={<AddLinkIcon />}
+              sx={{ flexShrink: 0 }}
+              onClick={() => {
+                setCreatedRoom(null);
+                setCreateOpen(true);
+              }}
+            >
+              Crear Sala de Auditoría
+            </Button>
           </Stack>
-        ) : roomsQuery.isError ? (
-          <Alert severity="error">No se pudieron cargar las Salas de Auditoría.</Alert>
-        ) : rooms.length === 0 ? (
-          <Alert severity="info">
-            No has creado ninguna Sala de Auditoría todavía.
-          </Alert>
-        ) : (
-          <TableContainer>
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Auditor / Organismo</TableCell>
-                  <TableCell>Ciclo</TableCell>
-                  <TableCell>Vence</TableCell>
-                  <TableCell>Estado</TableCell>
-                  <TableCell align="right">Acción</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {rooms.map((room) => {
-                  const isRevoked = Boolean(room.revoked_at);
-                  const isExpired = new Date(room.expires_at).getTime() < Date.now();
-                  return (
-                    <TableRow key={room.id}>
-                      <TableCell>{room.auditor_label}</TableCell>
-                      <TableCell>{room.cycle_year}</TableCell>
-                      <TableCell>
-                        {new Date(room.expires_at).toLocaleDateString('es-CL')}
-                      </TableCell>
-                      <TableCell>
-                        <Chip
-                          size="small"
-                          label={isRevoked ? 'Revocada' : isExpired ? 'Expirada' : 'Activa'}
-                          color={isRevoked || isExpired ? 'default' : 'success'}
-                        />
-                      </TableCell>
-                      <TableCell align="right">
-                        {!isRevoked && !isExpired ? (
-                          <Button
-                            size="small"
-                            color="error"
-                            variant="outlined"
-                            startIcon={<BlockIcon />}
-                            disabled={revokeMutation.isPending}
-                            onClick={() => revokeMutation.mutate(room.id)}
-                          >
-                            Revocar
-                          </Button>
-                        ) : (
-                          '—'
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        )}
-      </Paper>
 
-      {/* Create Audit Room Dialog */}
+          <Divider />
+
+          {roomsQuery.isError ? (
+            <Box sx={{ p: 2.5 }}>
+              <Alert severity="error">No se pudieron cargar las Salas de Auditoría.</Alert>
+            </Box>
+          ) : rooms.length === 0 ? (
+            <EmptyState
+              icon={<LinkIcon fontSize="small" />}
+              title="Sin Salas de Auditoría activas"
+              description="Genera un enlace temporal con PIN de 6 dígitos desde «Crear Sala de Auditoría» cuando recibas la fecha de tu Auditoría de Seguimiento."
+              compact
+            />
+          ) : (
+            <TableContainer>
+              <Table size="small">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Auditor / Organismo</TableCell>
+                    <TableCell>Ciclo</TableCell>
+                    <TableCell>Vence</TableCell>
+                    <TableCell>Estado</TableCell>
+                    <TableCell align="right">Acción</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {rooms.map((room) => {
+                    const isRevoked = Boolean(room.revoked_at);
+                    const isExpired = new Date(room.expires_at).getTime() < Date.now();
+                    return (
+                      <TableRow key={room.id} hover>
+                        <TableCell>
+                          <Typography variant="body2" fontWeight={600}>
+                            {room.auditor_label}
+                          </Typography>
+                        </TableCell>
+                        <TableCell sx={tabularSx}>{room.cycle_year}</TableCell>
+                        <TableCell sx={tabularSx}>
+                          {new Date(room.expires_at).toLocaleDateString('es-CL')}
+                        </TableCell>
+                        <TableCell>
+                          <Chip
+                            size="small"
+                            label={isRevoked ? 'Revocada' : isExpired ? 'Expirada' : 'Activa'}
+                            color={isRevoked || isExpired ? 'default' : 'success'}
+                          />
+                        </TableCell>
+                        <TableCell align="right">
+                          {!isRevoked && !isExpired ? (
+                            <Button
+                              size="small"
+                              color="error"
+                              variant="outlined"
+                              startIcon={<BlockIcon />}
+                              disabled={revokeMutation.isPending}
+                              onClick={() => revokeMutation.mutate(room.id)}
+                            >
+                              Revocar
+                            </Button>
+                          ) : (
+                            '—'
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
+        </Paper>
+      )}
+
+      {/* Create Audit Room Dialog (no nested Paper inside Dialog) */}
       <Dialog open={createOpen} onClose={() => setCreateOpen(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Crear Sala de Auditoría</DialogTitle>
         <DialogContent dividers>
@@ -471,14 +509,24 @@ export function ModoAuditoriaPage() {
                 Sala de Auditoría creada. Copia y comparte el enlace junto con el PIN de 6 dígitos
                 por un canal seguro.
               </Alert>
-              <Paper variant="outlined" sx={{ p: 2 }}>
-                <Typography variant="caption" color="text.secondary">
+              <Box
+                sx={{
+                  p: 2,
+                  bgcolor: tokens.colors.canvas,
+                  border: `1px solid ${tokens.colors.border}`,
+                  borderRadius: `${tokens.radii.sm}px`,
+                }}
+              >
+                <Typography variant="caption" color="text.secondary" display="block">
                   Enlace de solo lectura
                 </Typography>
-                <Typography variant="body2" sx={{ fontFamily: 'monospace', wordBreak: 'break-all' }}>
+                <Typography
+                  variant="body2"
+                  sx={{ ...monoSx, mt: 0.5, wordBreak: 'break-all' }}
+                >
                   {toAbsoluteUrl(createdRoom.share_url)}
                 </Typography>
-              </Paper>
+              </Box>
               <Button
                 variant="contained"
                 startIcon={copiedUrl ? <CheckIcon /> : <ContentCopyIcon />}
@@ -524,6 +572,7 @@ export function ModoAuditoriaPage() {
                 onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 helperText="Exactamente 6 dígitos numéricos."
                 error={pin.length > 0 && !pinValid}
+                InputProps={{ sx: monoSx }}
                 fullWidth
                 required
               />

@@ -5,7 +5,6 @@ import {
   Box,
   Button,
   Chip,
-  CircularProgress,
   Divider,
   FormControl,
   IconButton,
@@ -17,18 +16,22 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
+import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
-import LockIcon from '@mui/icons-material/Lock';
-import PrintIcon from '@mui/icons-material/Print';
-import SaveIcon from '@mui/icons-material/Save';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
+import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined';
+import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined';
 import { api } from '@/api/endpoints';
 import type { ManagementReview, ManagementReviewDecision } from '@/domain/nch2728';
+import { formatManagementReviewInputKey } from '@/domain/statusLabels';
+import { SectionSkeleton } from '@/components/ui/LoadingSkeleton';
+import { tabularSx, tokens } from '@/theme/tokens';
 
 function formatInputValue(value: unknown): string {
   if (value == null) return '—';
-  if (typeof value === 'number' || typeof value === 'string' || typeof value === 'boolean') {
+  if (typeof value === 'boolean') return value ? 'Sí' : 'No';
+  if (typeof value === 'number' || typeof value === 'string') {
     return String(value);
   }
   return JSON.stringify(value);
@@ -86,6 +89,7 @@ export function ManagementReviewTab() {
   });
 
   const yearOptions = [currentYear - 1, currentYear, currentYear + 1];
+  const inputEntries = Object.entries(activeReview?.inputs ?? {});
 
   return (
     <Stack spacing={2.5}>
@@ -94,9 +98,10 @@ export function ManagementReviewTab() {
         justifyContent="space-between"
         alignItems={{ xs: 'stretch', sm: 'center' }}
         spacing={2}
+        className="no-print"
       >
         <Stack direction="row" spacing={1.5} alignItems="center">
-          <FormControl size="small" sx={{ minWidth: 120 }}>
+          <FormControl size="small" sx={{ minWidth: 112 }}>
             <InputLabel id="mr-year-label">Año</InputLabel>
             <Select
               labelId="mr-year-label"
@@ -134,7 +139,7 @@ export function ManagementReviewTab() {
             <Button
               variant="contained"
               size="small"
-              startIcon={<AutoAwesomeIcon />}
+              startIcon={<AutoAwesomeOutlinedIcon />}
               disabled={generateMutation.isPending}
               onClick={() => generateMutation.mutate()}
             >
@@ -145,7 +150,7 @@ export function ManagementReviewTab() {
             <Button
               variant="outlined"
               size="small"
-              startIcon={<PrintIcon />}
+              startIcon={<PrintOutlinedIcon />}
               onClick={() => window.print()}
             >
               Imprimir Acta
@@ -155,22 +160,19 @@ export function ManagementReviewTab() {
       </Stack>
 
       {feedback && (
-        <Alert severity="success" onClose={() => setFeedback(null)}>
+        <Alert severity="success" className="no-print" onClose={() => setFeedback(null)}>
           {feedback}
         </Alert>
       )}
 
       {(generateMutation.isError || updateMutation.isError || approveMutation.isError) && (
-        <Alert severity="error">
+        <Alert severity="error" className="no-print">
           Ocurrió un error al procesar el Acta de Revisión por la Dirección.
         </Alert>
       )}
 
       {reviewsQuery.isLoading ? (
-        <Stack direction="row" spacing={2} alignItems="center">
-          <CircularProgress size={22} />
-          <Typography variant="body2">Cargando Revisiones por la Dirección…</Typography>
-        </Stack>
+        <SectionSkeleton lines={4} />
       ) : !activeReview ? (
         <Alert severity="info">
           No existe un Acta de Revisión por la Dirección para {year}. Haz clic en{' '}
@@ -178,7 +180,7 @@ export function ManagementReviewTab() {
           encuestas, CAPAs y auditorías internas del año.
         </Alert>
       ) : (
-        <Paper variant="outlined" sx={{ p: 3 }}>
+        <Paper variant="outlined" sx={{ p: { xs: 2.5, sm: 3.5 } }}>
           <Stack spacing={3}>
             <Stack
               direction={{ xs: 'column', sm: 'row' }}
@@ -207,42 +209,61 @@ export function ManagementReviewTab() {
 
             <Divider />
 
-            {/* Auto-aggregated annual inputs */}
+            {/* Auto-aggregated annual inputs — Unified hairline grid (no nested Paper) */}
             <Box>
-              <Typography variant="subtitle1" fontWeight={600} gutterBottom>
+              <Typography variant="subtitle1" sx={{ mb: 1.5 }}>
                 Entradas Consolidadas del Período ({activeReview.year})
               </Typography>
-              <Box
-                sx={{
-                  display: 'grid',
-                  gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(3, 1fr)' },
-                  gap: 1.5,
-                }}
-              >
-                {Object.entries(activeReview.inputs ?? {}).map(([key, val]) => (
-                  <Paper key={key} variant="outlined" sx={{ p: 1.5 }}>
-                    <Typography variant="caption" color="text.secondary" display="block">
-                      {key.replace(/_/g, ' ')}
-                    </Typography>
-                    <Typography variant="body2" fontWeight={600} sx={{ wordBreak: 'break-word' }}>
-                      {formatInputValue(val)}
-                    </Typography>
-                  </Paper>
-                ))}
-              </Box>
+              {inputEntries.length > 0 && (
+                <Box
+                  sx={{
+                    display: 'grid',
+                    gridTemplateColumns: {
+                      xs: '1fr',
+                      sm: 'repeat(2, 1fr)',
+                      md: 'repeat(3, 1fr)',
+                    },
+                    gap: '1px',
+                    bgcolor: tokens.colors.border,
+                    border: `1px solid ${tokens.colors.border}`,
+                    borderRadius: `${tokens.radii.sm}px`,
+                    overflow: 'hidden',
+                  }}
+                >
+                  {inputEntries.map(([key, val]) => (
+                    <Box
+                      key={key}
+                      sx={{
+                        bgcolor: tokens.colors.surface,
+                        p: 1.75,
+                      }}
+                    >
+                      <Typography variant="caption" color="text.secondary" display="block">
+                        {formatManagementReviewInputKey(key)}
+                      </Typography>
+                      <Typography
+                        variant="body1"
+                        fontWeight={600}
+                        sx={{ ...tabularSx, mt: 0.25, wordBreak: 'break-word' }}
+                      >
+                        {formatInputValue(val)}
+                      </Typography>
+                    </Box>
+                  ))}
+                </Box>
+              )}
             </Box>
 
             <Divider />
 
-            {/* Strategic Decisions */}
-            <Stack spacing={1.5}>
+            {/* Strategic Decisions — Clean divided rows (no nested Paper) */}
+            <Stack spacing={1.75}>
               <Stack direction="row" justifyContent="space-between" alignItems="center">
-                <Typography variant="subtitle1" fontWeight={600}>
-                  Decisiones y Acuerdos Estratégicos
-                </Typography>
+                <Typography variant="subtitle1">Decisiones y Acuerdos Estratégicos</Typography>
                 {!isApproved && (
                   <Button
                     size="small"
+                    className="no-print"
                     startIcon={<AddIcon />}
                     onClick={() =>
                       setDraftDecisions([
@@ -258,87 +279,104 @@ export function ManagementReviewTab() {
 
               {decisions.length === 0 ? (
                 <Typography variant="body2" color="text.secondary">
-                  Sin acuerdos registrados todavía.
+                  Sin acuerdos registrados todavía. Agrega las decisiones estratégicas y recursos
+                  asignados para el próximo ciclo.
                 </Typography>
               ) : (
-                decisions.map((d, idx) => (
-                  <Paper key={idx} variant="outlined" sx={{ p: 2 }}>
-                    <Stack spacing={1.5}>
-                      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-                        <TextField
-                          label="Tema"
-                          size="small"
-                          value={d.topic}
-                          onChange={(e) => {
-                            const next = [...decisions];
-                            next[idx] = { ...next[idx], topic: e.target.value };
-                            setDraftDecisions(next);
-                          }}
-                          disabled={isApproved}
-                          fullWidth
-                        />
-                        <TextField
-                          label="Responsable"
-                          size="small"
-                          value={d.owner}
-                          onChange={(e) => {
-                            const next = [...decisions];
-                            next[idx] = { ...next[idx], owner: e.target.value };
-                            setDraftDecisions(next);
-                          }}
-                          disabled={isApproved}
-                          fullWidth
-                        />
-                        <TextField
-                          label="Fecha compromiso"
-                          type="date"
-                          size="small"
-                          value={d.due_date}
-                          onChange={(e) => {
-                            const next = [...decisions];
-                            next[idx] = { ...next[idx], due_date: e.target.value };
-                            setDraftDecisions(next);
-                          }}
-                          InputLabelProps={{ shrink: true }}
-                          disabled={isApproved}
-                          sx={{ minWidth: 165 }}
-                        />
-                        {!isApproved && (
-                          <IconButton
+                <Stack
+                  divider={<Divider />}
+                  sx={{
+                    border: `1px solid ${tokens.colors.border}`,
+                    borderRadius: `${tokens.radii.sm}px`,
+                    bgcolor: tokens.colors.canvas,
+                  }}
+                >
+                  {decisions.map((d, idx) => (
+                    <Box key={idx} sx={{ p: 2 }}>
+                      <Stack spacing={1.5}>
+                        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+                          <TextField
+                            label="Tema"
                             size="small"
-                            onClick={() =>
-                              setDraftDecisions(decisions.filter((_, i) => i !== idx))
-                            }
-                            aria-label="Eliminar acuerdo"
-                          >
-                            <DeleteOutlineIcon fontSize="small" />
-                          </IconButton>
-                        )}
+                            value={d.topic}
+                            onChange={(e) => {
+                              const next = [...decisions];
+                              next[idx] = { ...next[idx], topic: e.target.value };
+                              setDraftDecisions(next);
+                            }}
+                            disabled={isApproved}
+                            fullWidth
+                          />
+                          <TextField
+                            label="Responsable"
+                            size="small"
+                            value={d.owner}
+                            onChange={(e) => {
+                              const next = [...decisions];
+                              next[idx] = { ...next[idx], owner: e.target.value };
+                              setDraftDecisions(next);
+                            }}
+                            disabled={isApproved}
+                            fullWidth
+                          />
+                          <TextField
+                            label="Fecha compromiso"
+                            type="date"
+                            size="small"
+                            value={d.due_date}
+                            onChange={(e) => {
+                              const next = [...decisions];
+                              next[idx] = { ...next[idx], due_date: e.target.value };
+                              setDraftDecisions(next);
+                            }}
+                            InputLabelProps={{ shrink: true }}
+                            disabled={isApproved}
+                            sx={{ minWidth: 165 }}
+                          />
+                          {!isApproved && (
+                            <IconButton
+                              size="small"
+                              className="no-print"
+                              onClick={() =>
+                                setDraftDecisions(decisions.filter((_, i) => i !== idx))
+                              }
+                              aria-label="Eliminar acuerdo"
+                            >
+                              <DeleteOutlineIcon fontSize="small" />
+                            </IconButton>
+                          )}
+                        </Stack>
+                        <TextField
+                          label="Decisión / Compromiso"
+                          size="small"
+                          multiline
+                          rows={2}
+                          value={d.decision}
+                          onChange={(e) => {
+                            const next = [...decisions];
+                            next[idx] = { ...next[idx], decision: e.target.value };
+                            setDraftDecisions(next);
+                          }}
+                          disabled={isApproved}
+                          fullWidth
+                        />
                       </Stack>
-                      <TextField
-                        label="Decisión / Compromiso"
-                        size="small"
-                        multiline
-                        rows={2}
-                        value={d.decision}
-                        onChange={(e) => {
-                          const next = [...decisions];
-                          next[idx] = { ...next[idx], decision: e.target.value };
-                          setDraftDecisions(next);
-                        }}
-                        disabled={isApproved}
-                        fullWidth
-                      />
-                    </Stack>
-                  </Paper>
-                ))
+                    </Box>
+                  ))}
+                </Stack>
               )}
 
               {!isApproved && (
-                <Stack direction="row" spacing={1.5} justifyContent="flex-end" sx={{ pt: 1 }}>
+                <Stack
+                  direction="row"
+                  spacing={1.5}
+                  justifyContent="flex-end"
+                  className="no-print"
+                  sx={{ pt: 1 }}
+                >
                   <Button
                     variant="outlined"
-                    startIcon={<SaveIcon />}
+                    startIcon={<SaveOutlinedIcon />}
                     disabled={updateMutation.isPending}
                     onClick={() => updateMutation.mutate(activeReview.id)}
                   >
@@ -347,7 +385,7 @@ export function ManagementReviewTab() {
                   <Button
                     variant="contained"
                     color="success"
-                    startIcon={<LockIcon />}
+                    startIcon={<LockOutlinedIcon />}
                     disabled={approveMutation.isPending}
                     onClick={() => approveMutation.mutate(activeReview.id)}
                   >

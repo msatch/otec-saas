@@ -11,7 +11,6 @@ import {
   DialogTitle,
   Divider,
   FormControlLabel,
-  Paper,
   Radio,
   RadioGroup,
   Stack,
@@ -27,6 +26,7 @@ import type {
   CreateCheckoutResult,
   PlanTier,
 } from '@/domain/nch2728';
+import { monoSx, tabularSx, tokens } from '@/theme/tokens';
 
 export const DEFAULT_PAID_PLANS: Array<{
   plan: 'base' | 'pro';
@@ -38,7 +38,8 @@ export const DEFAULT_PAID_PLANS: Array<{
     plan: 'base',
     name: 'Plan OTEC Base',
     price_uf: 1.5,
-    summary: 'Hasta 60 ejecuciones de cursos/año, relatores ilimitados, Sala de Auditoría y 2 usuarios.',
+    summary:
+      'Hasta 60 ejecuciones de cursos/año, relatores ilimitados, Sala de Auditoría y 2 usuarios.',
   },
   {
     plan: 'pro',
@@ -157,7 +158,14 @@ export function UpgradePlanDialog({
                 <strong>{checkoutResult.provider === 'flow' ? 'Flow.cl' : 'Mercado Pago'}</strong>{' '}
                 para activar tu plan inmediatamente.
               </Alert>
-              <Paper variant="outlined" sx={{ p: 2 }}>
+              <Box
+                sx={{
+                  p: 2,
+                  bgcolor: tokens.colors.canvas,
+                  border: `1px solid ${tokens.colors.border}`,
+                  borderRadius: `${tokens.radii.sm}px`,
+                }}
+              >
                 <Stack spacing={1}>
                   <Stack direction="row" justifyContent="space-between">
                     <Typography variant="body2" color="text.secondary">
@@ -171,7 +179,7 @@ export function UpgradePlanDialog({
                     <Typography variant="body2" color="text.secondary">
                       Monto mensual
                     </Typography>
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="body2" fontWeight={600} sx={tabularSx}>
                       {formatUf(checkoutResult.amount_uf)} ({formatClp(checkoutResult.amount_clp)})
                     </Typography>
                   </Stack>
@@ -179,12 +187,12 @@ export function UpgradePlanDialog({
                     <Typography variant="body2" color="text.secondary">
                       Código de sesión
                     </Typography>
-                    <Typography variant="caption" sx={{ fontFamily: 'monospace' }}>
+                    <Typography variant="caption" sx={monoSx}>
                       {checkoutResult.checkout_id}
                     </Typography>
                   </Stack>
                 </Stack>
-              </Paper>
+              </Box>
               <Button
                 variant="contained"
                 size="large"
@@ -201,27 +209,30 @@ export function UpgradePlanDialog({
           ) : (
             <>
               <Box>
-                <Typography variant="subtitle2" fontWeight={600} gutterBottom>
+                <Typography variant="subtitle2" sx={{ mb: 1.25 }}>
                   1. Selecciona tu plan (valores en UF)
                 </Typography>
                 <RadioGroup
                   value={selectedPlan}
                   onChange={(e) => setSelectedPlan(e.target.value as 'base' | 'pro')}
                 >
-                  <Stack spacing={1.5}>
+                  <Stack spacing={1.25}>
                     {paidPlans.map((item) => {
                       const isSelected = selectedPlan === item.plan;
                       const isCurrent = currentPlan === item.plan;
                       return (
-                        <Paper
+                        <Box
                           key={item.plan}
-                          variant="outlined"
                           onClick={() => setSelectedPlan(item.plan)}
                           sx={{
-                            p: 1.5,
+                            p: 1.75,
                             cursor: 'pointer',
-                            borderColor: isSelected ? 'primary.main' : 'divider',
-                            borderWidth: isSelected ? 2 : 1,
+                            borderRadius: `${tokens.radii.sm}px`,
+                            border: `1px solid ${
+                              isSelected ? tokens.colors.brand.main : tokens.colors.border
+                            }`,
+                            bgcolor: isSelected ? tokens.colors.brand.light : tokens.colors.surface,
+                            transition: `background-color ${tokens.motion.fast}, border-color ${tokens.motion.fast}`,
                           }}
                         >
                           <FormControlLabel
@@ -237,18 +248,26 @@ export function UpgradePlanDialog({
                                   spacing={1}
                                 >
                                   <Stack direction="row" spacing={1} alignItems="center">
-                                    <Typography variant="subtitle2" fontWeight={600}>
-                                      {item.name}
-                                    </Typography>
+                                    <Typography variant="subtitle2">{item.name}</Typography>
                                     {isCurrent && (
-                                      <Chip size="small" label="Actual" color="info" variant="outlined" />
+                                      <Chip size="small" label="Actual" color="info" />
                                     )}
                                   </Stack>
-                                  <Typography variant="subtitle2" fontWeight={700} color="primary">
+                                  <Typography
+                                    variant="subtitle2"
+                                    fontWeight={700}
+                                    color="primary"
+                                    sx={tabularSx}
+                                  >
                                     {formatUf(item.price_uf)}
                                   </Typography>
                                 </Stack>
-                                <Typography variant="caption" color="text.secondary" display="block">
+                                <Typography
+                                  variant="caption"
+                                  color="text.secondary"
+                                  display="block"
+                                  sx={tabularSx}
+                                >
                                   Referencia: {formatClp(item.estimated_clp)} / mes (UF ={' '}
                                   {formatClp(ufClpRate)})
                                 </Typography>
@@ -258,7 +277,7 @@ export function UpgradePlanDialog({
                               </Box>
                             }
                           />
-                        </Paper>
+                        </Box>
                       );
                     })}
                   </Stack>
@@ -268,7 +287,7 @@ export function UpgradePlanDialog({
               <Divider />
 
               <Box>
-                <Typography variant="subtitle2" fontWeight={600} gutterBottom>
+                <Typography variant="subtitle2" sx={{ mb: 1 }}>
                   2. Pasarela de pago en Chile
                 </Typography>
                 <RadioGroup

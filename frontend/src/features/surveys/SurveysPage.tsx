@@ -1,16 +1,17 @@
 import { useState } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   Alert,
   Box,
   Button,
   Chip,
-  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   Divider,
+  LinearProgress,
   Paper,
   Stack,
   Table,
@@ -22,12 +23,19 @@ import {
   Typography,
 } from '@mui/material';
 import QrCode2Icon from '@mui/icons-material/QrCode2';
-import ShareIcon from '@mui/icons-material/Share';
+import ShareOutlinedIcon from '@mui/icons-material/ShareOutlined';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import CheckIcon from '@mui/icons-material/Check';
+import OpenInNewIcon from '@mui/icons-material/OpenInNew';
+import PollOutlinedIcon from '@mui/icons-material/PollOutlined';
 import { api } from '@/api/endpoints';
 import { QrCodeBox } from '@/components/QrCodeBox';
 import type { CourseRun, SurveyLinksResult } from '@/domain/nch2728';
+import { COURSE_RUN_STATUS_DISPLAY } from '@/domain/statusLabels';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { TableEmptyRow } from '@/components/ui/EmptyState';
+import { TableSkeleton } from '@/components/ui/LoadingSkeleton';
+import { monoSx, tabularSx, tokens } from '@/theme/tokens';
 
 function toAbsoluteUrl(pathOrUrl: string): string {
   if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl;
@@ -95,44 +103,54 @@ export function SurveysPage() {
 
   return (
     <Stack spacing={3}>
-      <Box>
-        <Typography variant="h4" fontWeight={600}>
-          Encuestas de Satisfacción y Buzón de Reclamos
-        </Typography>
-        <Typography variant="body2" color="text.secondary">
-          Genera códigos QR y enlaces de WhatsApp sin inicio de sesión para participantes y empresas
-          mandantes (Cláusula 9.1 NCh 2728:2015).
-        </Typography>
-      </Box>
+      <PageHeader
+        title="Encuestas de Satisfacción y Buzón de Reclamos"
+        clauseTag="Cláusula 9.1"
+        subtitle="Genera códigos QR y enlaces de WhatsApp sin inicio de sesión para participantes y empresas mandantes."
+      />
 
       {/* Public Buzón de Reclamos */}
-      <Paper variant="outlined" sx={{ p: 2.5 }}>
+      <Paper variant="outlined" sx={{ p: { xs: 2.5, sm: 3 } }}>
         <Stack
-          direction={{ xs: 'column', sm: 'row' }}
+          direction={{ xs: 'column', md: 'row' }}
           justifyContent="space-between"
-          alignItems={{ xs: 'flex-start', sm: 'center' }}
+          alignItems={{ xs: 'flex-start', md: 'center' }}
           spacing={2}
         >
-          <Box>
-            <Typography variant="subtitle1" fontWeight={600}>
-              Buzón de Reclamos y Sugerencias (Público)
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="h6">Buzón de Reclamos y Sugerencias (Público)</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, maxWidth: '65ch' }}>
               Comparte este enlace en tu sitio web o correos. Cada reclamo crea automáticamente una
               No Conformidad con SLA de 15 días.
             </Typography>
             {buzonUrl && (
-              <Typography variant="body2" sx={{ mt: 0.5, fontFamily: 'monospace' }}>
-                {buzonUrl}
-              </Typography>
+              <Box
+                sx={{
+                  mt: 1.25,
+                  px: 1.5,
+                  py: 0.75,
+                  bgcolor: tokens.colors.surfaceSubtle,
+                  border: `1px solid ${tokens.colors.border}`,
+                  borderRadius: `${tokens.radii.sm}px`,
+                  display: 'inline-block',
+                  maxWidth: '100%',
+                }}
+              >
+                <Typography
+                  variant="caption"
+                  sx={{ ...monoSx, wordBreak: 'break-all', color: 'text.primary' }}
+                >
+                  {buzonUrl}
+                </Typography>
+              </Box>
             )}
           </Box>
-          <Stack direction="row" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
             <Button
               variant="outlined"
               size="small"
               disabled={!buzonUrl}
-              startIcon={copiedBuzon ? <CheckIcon /> : <ContentCopyIcon />}
+              startIcon={copiedBuzon ? <CheckIcon color="success" /> : <ContentCopyIcon />}
               onClick={handleCopyBuzon}
             >
               {copiedBuzon ? 'Copiado' : 'Copiar enlace'}
@@ -145,6 +163,7 @@ export function SurveysPage() {
                 rel="noopener noreferrer"
                 variant="contained"
                 size="small"
+                endIcon={<OpenInNewIcon fontSize="small" />}
               >
                 Abrir Buzón
               </Button>
@@ -154,27 +173,16 @@ export function SurveysPage() {
       </Paper>
 
       {/* Active / Recent Course Runs */}
-      <Paper variant="outlined">
-        <Box sx={{ p: 2.5, pb: 1.5 }}>
-          <Typography variant="h6">Ejecuciones de Cursos</Typography>
-        </Box>
-        {runsQuery.isLoading ? (
-          <Stack direction="row" spacing={2} alignItems="center" sx={{ p: 3 }}>
-            <CircularProgress size={22} />
-            <Typography variant="body2">Cargando ejecuciones de cursos…</Typography>
-          </Stack>
-        ) : runsQuery.isError ? (
-          <Box sx={{ p: 2 }}>
-            <Alert severity="error">No se pudieron cargar las ejecuciones de cursos.</Alert>
+      {runsQuery.isLoading ? (
+        <TableSkeleton rows={4} />
+      ) : runsQuery.isError ? (
+        <Alert severity="error">No se pudieron cargar las ejecuciones de cursos.</Alert>
+      ) : (
+        <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
+          <Box sx={{ px: { xs: 2.5, sm: 3 }, py: 2 }}>
+            <Typography variant="h6">Ejecuciones de Cursos ({runs.length})</Typography>
           </Box>
-        ) : runs.length === 0 ? (
-          <Box sx={{ p: 2 }}>
-            <Alert severity="info">
-              No hay ejecuciones de cursos registradas. Crea un curso en la sección Cursos para
-              generar encuestas.
-            </Alert>
-          </Box>
-        ) : (
+          <Divider />
           <TableContainer>
             <Table size="small">
               <TableHead>
@@ -187,61 +195,63 @@ export function SurveysPage() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {runs.map((run) => (
-                  <TableRow key={run.id} hover>
-                    <TableCell>
-                      <Typography variant="body2" fontWeight={500}>
-                        {run.course_name ?? run.course_id}
-                      </Typography>
-                      {run.sence_code && (
-                        <Typography variant="caption" color="text.secondary">
-                          Código SENCE: {run.sence_code}
-                        </Typography>
-                      )}
-                    </TableCell>
-                    <TableCell>{run.client_company ?? '—'}</TableCell>
-                    <TableCell>
-                      {run.starts_on}
-                      {run.ends_on ? ` al ${run.ends_on}` : ''}
-                    </TableCell>
-                    <TableCell>
-                      <Chip
-                        size="small"
-                        label={
-                          run.status === 'in_progress' || run.status === 'active'
-                            ? 'En Ejecución'
-                            : run.status === 'closed'
-                              ? 'Cerrado'
-                              : run.status === 'planned'
-                                ? 'Planificado'
-                                : run.status
-                        }
-                        color={
-                          run.status === 'in_progress' || run.status === 'active'
-                            ? 'info'
-                            : run.status === 'closed'
-                              ? 'success'
-                              : 'default'
-                        }
-                      />
-                    </TableCell>
-                    <TableCell align="right">
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        startIcon={<QrCode2Icon />}
-                        onClick={() => handleOpenDialog(run)}
-                      >
-                        Generar / Ver QR y Enlace WhatsApp
+                {runs.length === 0 ? (
+                  <TableEmptyRow
+                    colSpan={5}
+                    icon={<PollOutlinedIcon fontSize="small" />}
+                    title="Sin ejecuciones de cursos para encuestar"
+                    description="Crea una ejecución en Cursos para generar códigos QR y enlaces de satisfacción de participantes y empresas."
+                    action={
+                      <Button component={RouterLink} to="/cursos" variant="outlined" size="small">
+                        Ir a Cursos
                       </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
+                    }
+                  />
+                ) : (
+                  runs.map((run) => {
+                    const statusInfo = COURSE_RUN_STATUS_DISPLAY[run.status] ?? {
+                      label: run.status,
+                      color: 'default' as const,
+                    };
+                    return (
+                      <TableRow key={run.id} hover>
+                        <TableCell>
+                          <Typography variant="body2" fontWeight={600}>
+                            {run.course_name ?? run.course_id}
+                          </Typography>
+                          {run.sence_code && (
+                            <Typography variant="caption" color="text.secondary" sx={monoSx}>
+                              Código SENCE: {run.sence_code}
+                            </Typography>
+                          )}
+                        </TableCell>
+                        <TableCell>{run.client_company ?? '—'}</TableCell>
+                        <TableCell sx={tabularSx}>
+                          {run.starts_on}
+                          {run.ends_on ? ` al ${run.ends_on}` : ''}
+                        </TableCell>
+                        <TableCell>
+                          <Chip size="small" label={statusInfo.label} color={statusInfo.color} />
+                        </TableCell>
+                        <TableCell align="right">
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            startIcon={<QrCode2Icon />}
+                            onClick={() => handleOpenDialog(run)}
+                          >
+                            Generar / Ver QR y Enlace WhatsApp
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
+                )}
               </TableBody>
             </Table>
           </TableContainer>
-        )}
-      </Paper>
+        </Paper>
+      )}
 
       {/* QR & WhatsApp Dialog */}
       <Dialog open={Boolean(selectedRun)} onClose={handleCloseDialog} maxWidth="md" fullWidth>
@@ -250,9 +260,11 @@ export function SurveysPage() {
         </DialogTitle>
         <DialogContent dividers>
           {generateMutation.isPending ? (
-            <Stack direction="row" spacing={2} alignItems="center" sx={{ py: 3 }}>
-              <CircularProgress size={24} />
-              <Typography variant="body2">Generando enlaces y códigos QR…</Typography>
+            <Stack spacing={1.5} sx={{ py: 2 }}>
+              <LinearProgress />
+              <Typography variant="body2" color="text.secondary" textAlign="center">
+                Generando enlaces firmados y códigos QR…
+              </Typography>
             </Stack>
           ) : generateMutation.isError ? (
             <Alert severity="error">
@@ -300,7 +312,7 @@ export function SurveysPage() {
                     variant="contained"
                     color="success"
                     size="small"
-                    startIcon={<ShareIcon />}
+                    startIcon={<ShareOutlinedIcon />}
                   >
                     Compartir por WhatsApp
                   </Button>
@@ -323,7 +335,7 @@ export function SurveysPage() {
                     variant="outlined"
                     color="success"
                     size="small"
-                    startIcon={<ShareIcon />}
+                    startIcon={<ShareOutlinedIcon />}
                   >
                     WhatsApp Empresa Mandante
                   </Button>

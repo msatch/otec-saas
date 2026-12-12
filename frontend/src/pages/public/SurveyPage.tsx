@@ -5,8 +5,6 @@ import {
   Alert,
   Box,
   Button,
-  CircularProgress,
-  Container,
   Divider,
   Paper,
   Rating,
@@ -18,6 +16,8 @@ import VerifiedIcon from '@mui/icons-material/Verified';
 import { api } from '@/api/endpoints';
 import { formatRut, isValidRut } from '@/domain/rut';
 import type { SurveySubmitResult } from '@/domain/nch2728';
+import { SectionSkeleton } from '@/components/ui/LoadingSkeleton';
+import { monoSx, tabularSx } from '@/theme/tokens';
 
 export function SurveyPage() {
   const { surveyToken = '' } = useParams<{ surveyToken: string }>();
@@ -102,25 +102,28 @@ export function SurveyPage() {
     submitMutation.mutate();
   };
 
+  if (infoQuery.isLoading) {
+    return (
+      <Box maxWidth={560} mx="auto">
+        <SectionSkeleton lines={4} />
+      </Box>
+    );
+  }
+
   return (
-    <Container maxWidth="sm" sx={{ py: 4 }}>
-      <Paper variant="outlined" sx={{ p: { xs: 2.5, sm: 4 } }}>
-        {infoQuery.isLoading ? (
-          <Stack direction="row" spacing={2} alignItems="center" justifyContent="center" sx={{ py: 4 }}>
-            <CircularProgress size={24} />
-            <Typography variant="body2">Cargando Encuesta de Satisfacción…</Typography>
-          </Stack>
-        ) : infoQuery.isError || !info ? (
+    <Box maxWidth={560} mx="auto">
+      <Paper variant="outlined" sx={{ p: { xs: 2.5, sm: 3.5 } }}>
+        {infoQuery.isError || !info ? (
           <Alert severity="error">
             Este enlace de encuesta no es válido o ha expirado. Solicita un nuevo enlace al OTEC.
           </Alert>
         ) : result ? (
           <Stack spacing={2.5} alignItems="center" textAlign="center">
-            <VerifiedIcon color="success" sx={{ fontSize: 48 }} />
-            <Typography variant="h5" fontWeight={600}>
+            <VerifiedIcon color="success" sx={{ fontSize: 44 }} />
+            <Typography variant="h5">
               ¡Gracias por responder la Encuesta de Satisfacción!
             </Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="text.secondary" sx={tabularSx}>
               Tu evaluación para <strong>{info.course_name}</strong> fue registrada correctamente
               (promedio {result.overall_score}/5).
             </Typography>
@@ -129,7 +132,9 @@ export function SurveyPage() {
                 <Stack spacing={1.5}>
                   <Typography variant="body2">
                     ¡Tu diploma ha sido desbloqueado! Código:{' '}
-                    <strong>{result.unlocked_diploma_code}</strong>
+                    <Typography component="strong" variant="body2" sx={monoSx}>
+                      {result.unlocked_diploma_code}
+                    </Typography>
                   </Typography>
                   <Button
                     component={RouterLink}
@@ -148,14 +153,12 @@ export function SurveyPage() {
           <Box component="form" onSubmit={handleSubmit}>
             <Stack spacing={2.5}>
               <Box>
-                <Typography variant="overline" color="text.secondary">
-                  {info.otec_legal_name}
-                </Typography>
-                <Typography variant="h5" fontWeight={600}>
+                <Typography variant="h5" component="h1">
                   Encuesta de Satisfacción
                 </Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                  Curso: <strong>{info.course_name}</strong> ({info.starts_on}
+                  <strong>{info.otec_legal_name}</strong> · Curso: <strong>{info.course_name}</strong>{' '}
+                  ({info.starts_on}
                   {info.ends_on ? ` al ${info.ends_on}` : ''})
                   {info.relator_name ? ` · Relator: ${info.relator_name}` : ''}
                 </Typography>
@@ -166,34 +169,46 @@ export function SurveyPage() {
               {formError && <Alert severity="error">{formError}</Alert>}
 
               {info.respondent_type === 'participant' ? (
-                <Stack spacing={2}>
+                <Stack spacing={2} divider={<Divider />}>
                   <Box>
-                    <Typography variant="subtitle2">Dominio y claridad del Relator</Typography>
+                    <Typography variant="subtitle2" sx={{ mb: 0.5 }}>
+                      Dominio y claridad del Relator
+                    </Typography>
                     <Rating
+                      name="instructor-mastery"
                       value={instructorMastery}
                       onChange={(_, v) => setInstructorMastery(v)}
                       size="large"
                     />
                   </Box>
                   <Box>
-                    <Typography variant="subtitle2">Relevancia y utilidad de los contenidos</Typography>
+                    <Typography variant="subtitle2" sx={{ mb: 0.5 }}>
+                      Relevancia y utilidad de los contenidos
+                    </Typography>
                     <Rating
+                      name="content-relevance"
                       value={contentRelevance}
                       onChange={(_, v) => setContentRelevance(v)}
                       size="large"
                     />
                   </Box>
                   <Box>
-                    <Typography variant="subtitle2">Materiales y plataforma / sala</Typography>
+                    <Typography variant="subtitle2" sx={{ mb: 0.5 }}>
+                      Materiales y plataforma / sala
+                    </Typography>
                     <Rating
+                      name="materials-platform"
                       value={materialsPlatform}
                       onChange={(_, v) => setMaterialsPlatform(v)}
                       size="large"
                     />
                   </Box>
                   <Box>
-                    <Typography variant="subtitle2">Logística, horarios y coordinación</Typography>
+                    <Typography variant="subtitle2" sx={{ mb: 0.5 }}>
+                      Logística, horarios y coordinación
+                    </Typography>
                     <Rating
+                      name="logistics"
                       value={logistics}
                       onChange={(_, v) => setLogistics(v)}
                       size="large"
@@ -213,22 +228,29 @@ export function SurveyPage() {
                     onBlur={() => {
                       if (participantRut.trim()) setParticipantRut(formatRut(participantRut));
                     }}
+                    InputProps={{ sx: monoSx }}
                     fullWidth
                   />
                 </Stack>
               ) : (
-                <Stack spacing={2}>
+                <Stack spacing={2} divider={<Divider />}>
                   <Box>
-                    <Typography variant="subtitle2">Calidad general del servicio de capacitación</Typography>
+                    <Typography variant="subtitle2" sx={{ mb: 0.5 }}>
+                      Calidad general del servicio de capacitación
+                    </Typography>
                     <Rating
+                      name="overall-quality"
                       value={overallQuality}
                       onChange={(_, v) => setOverallQuality(v)}
                       size="large"
                     />
                   </Box>
                   <Box>
-                    <Typography variant="subtitle2">Coordinación administrativa y SENCE/OTIC</Typography>
+                    <Typography variant="subtitle2" sx={{ mb: 0.5 }}>
+                      Coordinación administrativa y SENCE/OTIC
+                    </Typography>
                     <Rating
+                      name="coordination"
                       value={coordination}
                       onChange={(_, v) => setCoordination(v)}
                       size="large"
@@ -259,6 +281,6 @@ export function SurveyPage() {
           </Box>
         )}
       </Paper>
-    </Container>
+    </Box>
   );
 }

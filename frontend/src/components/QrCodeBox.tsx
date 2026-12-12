@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Box, Button, Stack, Typography } from '@mui/material';
+import { Box, Button, Skeleton, Stack, Typography } from '@mui/material';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import CheckIcon from '@mui/icons-material/Check';
 import QRCode from 'qrcode';
+import { tokens } from '@/theme/tokens';
 
 export interface QrCodeBoxProps {
   value: string;
@@ -10,13 +11,17 @@ export interface QrCodeBoxProps {
   size?: number;
 }
 
-export function QrCodeBox({ value, label, size = 180 }: QrCodeBoxProps) {
+export function QrCodeBox({ value, label, size = 176 }: QrCodeBoxProps) {
   const [dataUrl, setDataUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    QRCode.toDataURL(value, { width: size, margin: 1 })
+    QRCode.toDataURL(value, {
+      width: size,
+      margin: 2,
+      color: { dark: '#0F172A', light: '#FFFFFF' },
+    })
       .then((url) => {
         if (!cancelled) setDataUrl(url);
       })
@@ -39,41 +44,39 @@ export function QrCodeBox({ value, label, size = 180 }: QrCodeBoxProps) {
   };
 
   return (
-    <Stack spacing={1} alignItems="center">
-      {label && (
-        <Typography variant="subtitle2" color="text.secondary">
-          {label}
-        </Typography>
-      )}
+    <Stack spacing={1.25} alignItems="center">
       {dataUrl ? (
         <Box
           component="img"
           src={dataUrl}
           alt={label ? `Código QR: ${label}` : 'Código QR'}
-          sx={{ width: size, height: size, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}
-        />
-      ) : (
-        <Box
           sx={{
             width: size,
             height: size,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            border: '1px solid',
-            borderColor: 'divider',
-            borderRadius: 1,
+            p: 1,
+            bgcolor: '#FFFFFF',
+            border: `1px solid ${tokens.colors.border}`,
+            borderRadius: `${tokens.radii.md}px`,
           }}
-        >
-          <Typography variant="caption" color="text.secondary">
-            Generando QR…
-          </Typography>
-        </Box>
+        />
+      ) : (
+        <Skeleton
+          variant="rounded"
+          width={size}
+          height={size}
+          sx={{ borderRadius: `${tokens.radii.md}px` }}
+        />
+      )}
+      {label && (
+        <Typography variant="subtitle2" color="text.primary" textAlign="center">
+          {label}
+        </Typography>
       )}
       <Button
         size="small"
         variant="outlined"
-        startIcon={copied ? <CheckIcon /> : <ContentCopyIcon />}
+        className="no-print"
+        startIcon={copied ? <CheckIcon color="success" /> : <ContentCopyIcon />}
         onClick={handleCopy}
       >
         {copied ? 'Enlace copiado' : 'Copiar enlace'}

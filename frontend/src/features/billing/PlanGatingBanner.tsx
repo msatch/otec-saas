@@ -61,10 +61,18 @@ export function PlanGatingBanner() {
     <>
       <Alert
         severity={severity}
+        className="no-print"
         onClose={!isExpiredOrBlocked && !isPastDue ? () => setDismissed(true) : undefined}
-        sx={{ mb: 2 }}
+        sx={{
+          mb: 3,
+          '& .MuiAlert-action': {
+            pt: { xs: 1, sm: 0 },
+            alignItems: 'center',
+          },
+          flexWrap: { xs: 'wrap', sm: 'nowrap' },
+        }}
         action={
-          <Stack direction="row" spacing={1} alignItems="center">
+          <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0 }}>
             <Button
               component={RouterLink}
               to="/suscripcion"
@@ -79,6 +87,7 @@ export function PlanGatingBanner() {
                 color="inherit"
                 size="small"
                 variant="outlined"
+                sx={{ borderColor: 'currentColor' }}
                 onClick={() => setUpgradeOpen(true)}
               >
                 {isExpiredOrBlocked ? 'Activar Plan' : 'Mejorar Plan'}

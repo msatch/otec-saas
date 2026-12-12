@@ -6,7 +6,6 @@ import {
   Button,
   Checkbox,
   Chip,
-  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -36,6 +35,7 @@ import {
 import AddIcon from '@mui/icons-material/Add';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import CloseIcon from '@mui/icons-material/Close';
+import AssignmentTurnedInOutlinedIcon from '@mui/icons-material/AssignmentTurnedInOutlined';
 import { api } from '@/api/endpoints';
 import {
   CLAUSE_LABELS,
@@ -45,28 +45,10 @@ import {
   type ClauseNumber,
   type NonConformity,
 } from '@/domain/nch2728';
-
-const STATUS_LABELS: Record<CapaStatus, string> = {
-  open: 'Abierta (Hallazgo)',
-  in_progress: 'En Curso (5 Porqués y Plan)',
-  pending_efficacy: 'Esperando Eficacia',
-  closed: 'Cerrada (Verificada)',
-};
-
-const STATUS_COLORS: Record<CapaStatus, 'error' | 'warning' | 'info' | 'success'> = {
-  open: 'error',
-  in_progress: 'warning',
-  pending_efficacy: 'info',
-  closed: 'success',
-};
-
-const ORIGIN_LABELS: Record<CapaOrigin, string> = {
-  complaint: 'Reclamo',
-  survey: 'Encuesta (<75%)',
-  internal_audit: 'Auditoría Interna',
-  external_audit: 'Auditoría Externa',
-  other: 'Otro',
-};
+import { CAPA_ORIGIN_DISPLAY, CAPA_STATUS_DISPLAY } from '@/domain/statusLabels';
+import { TableEmptyRow } from '@/components/ui/EmptyState';
+import { TableSkeleton } from '@/components/ui/LoadingSkeleton';
+import { tabularSx, tokens } from '@/theme/tokens';
 
 const STEP_INDEX: Record<CapaStatus, number> = {
   open: 0,
@@ -236,7 +218,7 @@ export function CapaTab() {
         spacing={2}
       >
         <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap>
-          <FormControl size="small" sx={{ minWidth: 160 }}>
+          <FormControl size="small" sx={{ minWidth: 168 }}>
             <InputLabel id="capa-status-filter">Estado</InputLabel>
             <Select
               labelId="capa-status-filter"
@@ -245,15 +227,15 @@ export function CapaTab() {
               onChange={(e) => setFilterStatus(e.target.value)}
             >
               <MenuItem value="">Todos</MenuItem>
-              {(Object.keys(STATUS_LABELS) as CapaStatus[]).map((s) => (
+              {(Object.keys(CAPA_STATUS_DISPLAY) as CapaStatus[]).map((s) => (
                 <MenuItem key={s} value={s}>
-                  {STATUS_LABELS[s]}
+                  {CAPA_STATUS_DISPLAY[s].label}
                 </MenuItem>
               ))}
             </Select>
           </FormControl>
 
-          <FormControl size="small" sx={{ minWidth: 150 }}>
+          <FormControl size="small" sx={{ minWidth: 152 }}>
             <InputLabel id="capa-origin-filter">Origen</InputLabel>
             <Select
               labelId="capa-origin-filter"
@@ -262,15 +244,15 @@ export function CapaTab() {
               onChange={(e) => setFilterOrigin(e.target.value)}
             >
               <MenuItem value="">Todos</MenuItem>
-              {(Object.keys(ORIGIN_LABELS) as CapaOrigin[]).map((o) => (
+              {(Object.keys(CAPA_ORIGIN_DISPLAY) as CapaOrigin[]).map((o) => (
                 <MenuItem key={o} value={o}>
-                  {ORIGIN_LABELS[o]}
+                  {CAPA_ORIGIN_DISPLAY[o]}
                 </MenuItem>
               ))}
             </Select>
           </FormControl>
 
-          <FormControl size="small" sx={{ minWidth: 140 }}>
+          <FormControl size="small" sx={{ minWidth: 148 }}>
             <InputLabel id="capa-clause-filter">Cláusula</InputLabel>
             <Select
               labelId="capa-clause-filter"
@@ -299,71 +281,70 @@ export function CapaTab() {
       </Stack>
 
       {/* Table */}
-      <Paper variant="outlined">
-        {capaQuery.isLoading ? (
-          <Stack direction="row" spacing={2} alignItems="center" sx={{ p: 3 }}>
-            <CircularProgress size={22} />
-            <Typography variant="body2">Cargando No Conformidades y CAPA…</Typography>
-          </Stack>
-        ) : capaQuery.isError ? (
-          <Box sx={{ p: 2 }}>
-            <Alert severity="error">No se pudieron cargar las No Conformidades.</Alert>
-          </Box>
-        ) : items.length === 0 ? (
-          <Box sx={{ p: 2 }}>
-            <Alert severity="info">No hay No Conformidades registradas con los filtros actuales.</Alert>
-          </Box>
-        ) : (
-          <TableContainer>
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Cláusula</TableCell>
-                  <TableCell>Origen</TableCell>
-                  <TableCell>Hallazgo</TableCell>
-                  <TableCell>Responsable</TableCell>
-                  <TableCell>Vencimiento</TableCell>
-                  <TableCell>Estado</TableCell>
-                  <TableCell align="right">Gestión</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {items.map((nc) => (
-                  <TableRow key={nc.id} hover>
-                    <TableCell>Cl. {nc.clause}</TableCell>
-                    <TableCell>{ORIGIN_LABELS[nc.origin]}</TableCell>
-                    <TableCell sx={{ maxWidth: 320 }}>
-                      <Typography variant="body2" noWrap title={nc.description}>
-                        {nc.description}
-                      </Typography>
-                    </TableCell>
-                    <TableCell>{nc.owner_name ?? '—'}</TableCell>
-                    <TableCell>{nc.due_on ?? '—'}</TableCell>
-                    <TableCell>
-                      <Chip
-                        size="small"
-                        label={STATUS_LABELS[nc.status]}
-                        color={STATUS_COLORS[nc.status]}
-                      />
-                    </TableCell>
-                    <TableCell align="right">
-                      <Button size="small" variant="outlined" onClick={() => openDrawer(nc)}>
-                        Gestionar CAPA
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        )}
-      </Paper>
+      {capaQuery.isLoading ? (
+        <TableSkeleton rows={4} />
+      ) : capaQuery.isError ? (
+        <Alert severity="error">No se pudieron cargar las No Conformidades.</Alert>
+      ) : (
+        <TableContainer component={Paper} variant="outlined">
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>Cláusula</TableCell>
+                <TableCell>Origen</TableCell>
+                <TableCell>Hallazgo</TableCell>
+                <TableCell>Responsable</TableCell>
+                <TableCell>Vencimiento</TableCell>
+                <TableCell>Estado</TableCell>
+                <TableCell align="right">Gestión</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {items.length === 0 ? (
+                <TableEmptyRow
+                  colSpan={7}
+                  icon={<AssignmentTurnedInOutlinedIcon fontSize="small" />}
+                  title="No hay No Conformidades registradas con los filtros actuales"
+                  description="Cuando ingrese un reclamo, una encuesta <75% o un hallazgo de auditoría, gestiónalo aquí con análisis de 5 Porqués y Verificación de Eficacia."
+                />
+              ) : (
+                items.map((nc) => {
+                  const statusMeta = CAPA_STATUS_DISPLAY[nc.status];
+                  return (
+                    <TableRow key={nc.id} hover>
+                      <TableCell>
+                        <Chip size="small" variant="outlined" label={`Cl. ${nc.clause}`} />
+                      </TableCell>
+                      <TableCell>{CAPA_ORIGIN_DISPLAY[nc.origin]}</TableCell>
+                      <TableCell sx={{ maxWidth: 340 }}>
+                        <Typography variant="body2" noWrap title={nc.description}>
+                          {nc.description}
+                        </Typography>
+                      </TableCell>
+                      <TableCell>{nc.owner_name ?? '—'}</TableCell>
+                      <TableCell sx={tabularSx}>{nc.due_on ?? '—'}</TableCell>
+                      <TableCell>
+                        <Chip size="small" label={statusMeta.label} color={statusMeta.color} />
+                      </TableCell>
+                      <TableCell align="right">
+                        <Button size="small" variant="outlined" onClick={() => openDrawer(nc)}>
+                          Gestionar CAPA
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
+              )}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      )}
 
       {/* Create CAPA Dialog */}
       <Dialog open={createOpen} onClose={() => setCreateOpen(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Registrar No Conformidad (Hallazgo)</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
+        <DialogContent dividers>
+          <Stack spacing={2} sx={{ mt: 0.5 }}>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
               <FormControl size="small" fullWidth>
                 <InputLabel id="new-capa-origin">Origen</InputLabel>
@@ -373,9 +354,9 @@ export function CapaTab() {
                   value={newOrigin}
                   onChange={(e) => setNewOrigin(e.target.value as CapaOrigin)}
                 >
-                  {(Object.keys(ORIGIN_LABELS) as CapaOrigin[]).map((o) => (
+                  {(Object.keys(CAPA_ORIGIN_DISPLAY) as CapaOrigin[]).map((o) => (
                     <MenuItem key={o} value={o}>
-                      {ORIGIN_LABELS[o]}
+                      {CAPA_ORIGIN_DISPLAY[o]}
                     </MenuItem>
                   ))}
                 </Select>
@@ -434,7 +415,7 @@ export function CapaTab() {
         </DialogActions>
       </Dialog>
 
-      {/* 4-Step CAPA Workflow Drawer */}
+      {/* 4-Step CAPA Workflow Drawer (no nested Paper inside Drawer) */}
       <Drawer
         anchor="right"
         open={Boolean(selectedCapa)}
@@ -448,7 +429,7 @@ export function CapaTab() {
                 <Typography variant="h6">Acción Correctiva (CAPA)</Typography>
                 <Typography variant="caption" color="text.secondary">
                   Cláusula {selectedCapa.clause} ({CLAUSE_LABELS[selectedCapa.clause]}) ·{' '}
-                  {ORIGIN_LABELS[selectedCapa.origin]}
+                  {CAPA_ORIGIN_DISPLAY[selectedCapa.origin]}
                 </Typography>
               </Box>
               <IconButton onClick={() => setSelectedCapa(null)} aria-label="Cerrar panel">
@@ -473,7 +454,14 @@ export function CapaTab() {
 
             {drawerError && <Alert severity="error">{drawerError}</Alert>}
 
-            <Paper variant="outlined" sx={{ p: 2 }}>
+            <Box
+              sx={{
+                p: 2,
+                bgcolor: tokens.colors.canvas,
+                border: `1px solid ${tokens.colors.border}`,
+                borderRadius: `${tokens.radii.sm}px`,
+              }}
+            >
               <Typography variant="subtitle2" color="text.secondary">
                 Paso 1 — Hallazgo
               </Typography>
@@ -485,13 +473,13 @@ export function CapaTab() {
                   Contacto reclamante: {selectedCapa.complainant_contact}
                 </Typography>
               )}
-            </Paper>
+            </Box>
 
             <Divider />
 
             {/* Step 2: 5 Porqués & Action Plan */}
             <Stack spacing={1.5}>
-              <Typography variant="subtitle1" fontWeight={600}>
+              <Typography variant="subtitle1">
                 Paso 2 — Análisis de Causa Raíz (5 Porqués) y Plan de Acción
               </Typography>
 
@@ -521,6 +509,7 @@ export function CapaTab() {
                   {whys.length > 1 && selectedCapa.status !== 'closed' && (
                     <IconButton
                       size="small"
+                      aria-label={`Eliminar porqué #${idx + 1}`}
                       onClick={() => setWhys(whys.filter((_, i) => i !== idx))}
                     >
                       <DeleteOutlineIcon fontSize="small" />
@@ -544,8 +533,16 @@ export function CapaTab() {
                 Plan de Acción
               </Typography>
               {actions.map((act, idx) => (
-                <Paper key={idx} variant="outlined" sx={{ p: 1.5 }}>
-                  <Stack spacing={1}>
+                <Box
+                  key={idx}
+                  sx={{
+                    p: 1.5,
+                    bgcolor: tokens.colors.canvas,
+                    border: `1px solid ${tokens.colors.border}`,
+                    borderRadius: `${tokens.radii.sm}px`,
+                  }}
+                >
+                  <Stack spacing={1.25}>
                     <TextField
                       label="Acción correctiva"
                       size="small"
@@ -605,6 +602,7 @@ export function CapaTab() {
                       {actions.length > 1 && selectedCapa.status !== 'closed' && (
                         <IconButton
                           size="small"
+                          aria-label="Eliminar acción"
                           onClick={() => setActions(actions.filter((_, i) => i !== idx))}
                         >
                           <DeleteOutlineIcon fontSize="small" />
@@ -612,7 +610,7 @@ export function CapaTab() {
                       )}
                     </Stack>
                   </Stack>
-                </Paper>
+                </Box>
               ))}
               {selectedCapa.status !== 'closed' && (
                 <Button
@@ -622,7 +620,12 @@ export function CapaTab() {
                   onClick={() =>
                     setActions([
                       ...actions,
-                      { action: '', owner: ownerName, due_date: dateOffsetDays(14), completed: false },
+                      {
+                        action: '',
+                        owner: ownerName,
+                        due_date: dateOffsetDays(14),
+                        completed: false,
+                      },
                     ])
                   }
                   sx={{ alignSelf: 'flex-start' }}
@@ -647,7 +650,7 @@ export function CapaTab() {
             {/* Step 3: Schedule Efficacy Check (30–60d) */}
             {selectedCapa.status !== 'closed' && (
               <Stack spacing={1.5}>
-                <Typography variant="subtitle1" fontWeight={600}>
+                <Typography variant="subtitle1">
                   Paso 3 — Programar Verificación de Eficacia (30 a 60 días)
                 </Typography>
                 <TextField
@@ -678,9 +681,7 @@ export function CapaTab() {
               <>
                 <Divider />
                 <Stack spacing={1.5}>
-                  <Typography variant="subtitle1" fontWeight={600}>
-                    Paso 4 — Verificación de Eficacia
-                  </Typography>
+                  <Typography variant="subtitle1">Paso 4 — Verificación de Eficacia</Typography>
                   <TextField
                     label="Resultado y evidencia de eficacia"
                     multiline

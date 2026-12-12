@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
-  Box,
   Button,
   Chip,
   Dialog,
@@ -10,7 +9,6 @@ import {
   DialogContent,
   DialogTitle,
   IconButton,
-  LinearProgress,
   Paper,
   Stack,
   Table,
@@ -24,25 +22,22 @@ import {
   Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
-import EditIcon from '@mui/icons-material/Edit';
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import LinkIcon from '@mui/icons-material/Link';
-import RateReviewIcon from '@mui/icons-material/RateReview';
+import RateReviewOutlinedIcon from '@mui/icons-material/RateReviewOutlined';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import CancelOutlinedIcon from '@mui/icons-material/CancelOutlined';
+import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
+import PersonOutlineIcon from '@mui/icons-material/PersonOutline';
 import { api } from '@/api/endpoints';
 import { ApiError } from '@/api/client';
 import { formatRut, isValidRut } from '@/domain/rut';
-import type { Relator, RelatorStatus } from '@/domain/nch2728';
+import type { Relator } from '@/domain/nch2728';
+import { RELATOR_STATUS_DISPLAY } from '@/domain/statusLabels';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { TableEmptyRow } from '@/components/ui/EmptyState';
+import { TableSkeleton } from '@/components/ui/LoadingSkeleton';
+import { monoSx, tabularSx } from '@/theme/tokens';
 import { EvaluationDialog } from './EvaluationDialog';
-
-const STATUS_META: Record<
-  RelatorStatus,
-  { label: string; color: 'success' | 'error' | 'warning' }
-> = {
-  habilitado: { label: 'Habilitado', color: 'success' },
-  docs_pendientes: { label: 'Docs Pendientes', color: 'error' },
-  evaluacion_vencida: { label: 'Evaluación Vencida', color: 'warning' },
-};
 
 function getErrorMessage(err: unknown): string {
   if (err instanceof ApiError) return err.message;
@@ -60,11 +55,13 @@ function formatDate(iso?: string | null): string {
 function DocIcon({ present, label }: { present: boolean; label: string }) {
   return (
     <Tooltip title={`${label}: ${present ? 'Adjunto' : 'Pendiente'}`}>
-      {present ? (
-        <CheckCircleIcon color="success" fontSize="small" />
-      ) : (
-        <CancelOutlinedIcon color="disabled" fontSize="small" />
-      )}
+      <span style={{ display: 'inline-flex', verticalAlign: 'middle' }}>
+        {present ? (
+          <CheckCircleIcon color="success" fontSize="small" />
+        ) : (
+          <RadioButtonUncheckedIcon color="disabled" fontSize="small" />
+        )}
+      </span>
     </Tooltip>
   );
 }
@@ -179,20 +176,16 @@ export function RelatorsPage() {
 
   return (
     <Stack spacing={3}>
-      <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" spacing={2}>
-        <Box>
-          <Typography variant="h5" fontWeight={600}>
-            Matriz de Competencias de Relatores
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            Control de carpeta documental (CV, Títulos, Contrato, REUF) y evaluación anual (NCh
-            2728 — Cláusula 7).
-          </Typography>
-        </Box>
-        <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
-          Nuevo Relator
-        </Button>
-      </Stack>
+      <PageHeader
+        title="Matriz de Competencias de Relatores"
+        clauseTag="Cláusula 7"
+        subtitle="Control de carpeta documental (CV, Títulos, Contrato, REUF) y evaluación anual de desempeño."
+        actions={
+          <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
+            Nuevo Relator
+          </Button>
+        }
+      />
 
       {actionError && (
         <Alert severity="error" onClose={() => setActionError(null)}>
@@ -205,112 +198,123 @@ export function RelatorsPage() {
         </Alert>
       )}
 
-      {relatorsQuery.isLoading && <LinearProgress />}
       {relatorsQuery.isError && (
         <Alert severity="error">
           Error al cargar relatores: {getErrorMessage(relatorsQuery.error)}
         </Alert>
       )}
 
-      <TableContainer component={Paper} variant="outlined">
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>Nombre</TableCell>
-              <TableCell>RUT</TableCell>
-              <TableCell>Especialidades</TableCell>
-              <TableCell align="center">CV</TableCell>
-              <TableCell align="center">Títulos</TableCell>
-              <TableCell align="center">Contrato</TableCell>
-              <TableCell align="center">REUF</TableCell>
-              <TableCell>Última Evaluación</TableCell>
-              <TableCell>Estado</TableCell>
-              <TableCell align="right">Acciones</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {!relatorsQuery.isLoading && relators.length === 0 ? (
+      {relatorsQuery.isLoading ? (
+        <TableSkeleton rows={4} />
+      ) : (
+        <TableContainer component={Paper} variant="outlined">
+          <Table size="small">
+            <TableHead>
               <TableRow>
-                <TableCell colSpan={10} align="center" sx={{ py: 4 }}>
-                  <Typography variant="body2" color="text.secondary">
-                    No hay relatores registrados aún.
-                  </Typography>
-                </TableCell>
+                <TableCell>Nombre</TableCell>
+                <TableCell>RUT</TableCell>
+                <TableCell>Especialidades</TableCell>
+                <TableCell align="center">CV</TableCell>
+                <TableCell align="center">Títulos</TableCell>
+                <TableCell align="center">Contrato</TableCell>
+                <TableCell align="center">REUF</TableCell>
+                <TableCell>Última Evaluación</TableCell>
+                <TableCell>Estado</TableCell>
+                <TableCell align="right">Acciones</TableCell>
               </TableRow>
-            ) : (
-              relators.map((r) => {
-                const st = STATUS_META[r.status];
-                return (
-                  <TableRow key={r.id} hover>
-                    <TableCell>
-                      <Typography variant="body2" fontWeight={600}>
-                        {r.full_name}
-                      </Typography>
-                      {r.email && (
-                        <Typography variant="caption" color="text.secondary">
-                          {r.email}
+            </TableHead>
+            <TableBody>
+              {relators.length === 0 ? (
+                <TableEmptyRow
+                  colSpan={10}
+                  icon={<PersonOutlineIcon fontSize="small" />}
+                  title="Sin relatores registrados"
+                  description="Agrega a tus relatores desde «Nuevo Relator» y envíales un enlace mágico para que suban su CV, títulos y contrato sin crear contraseña."
+                />
+              ) : (
+                relators.map((r) => {
+                  const st = RELATOR_STATUS_DISPLAY[r.status] ?? {
+                    label: r.status,
+                    color: 'warning' as const,
+                  };
+                  return (
+                    <TableRow key={r.id} hover>
+                      <TableCell>
+                        <Typography variant="body2" fontWeight={600}>
+                          {r.full_name}
                         </Typography>
-                      )}
-                    </TableCell>
-                    <TableCell>{r.rut}</TableCell>
-                    <TableCell>
-                      <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
-                        {(r.specialties ?? []).slice(0, 3).map((sp) => (
-                          <Chip key={sp} size="small" variant="outlined" label={sp} />
-                        ))}
-                      </Stack>
-                    </TableCell>
-                    <TableCell align="center">
-                      <DocIcon present={Boolean(r.cv_key)} label="CV" />
-                    </TableCell>
-                    <TableCell align="center">
-                      <DocIcon present={Boolean(r.degrees_key)} label="Títulos" />
-                    </TableCell>
-                    <TableCell align="center">
-                      <DocIcon present={Boolean(r.contract_key)} label="Contrato" />
-                    </TableCell>
-                    <TableCell align="center">
-                      <DocIcon present={Boolean(r.reuf_key)} label="REUF (opcional)" />
-                    </TableCell>
-                    <TableCell>{formatDate(r.last_evaluated_at)}</TableCell>
-                    <TableCell>
-                      <Chip size="small" color={st.color} label={st.label} />
-                    </TableCell>
-                    <TableCell align="right">
-                      <Stack direction="row" spacing={0.5} justifyContent="flex-end">
-                        <Tooltip title="Editar relator">
-                          <IconButton size="small" onClick={() => openEdit(r)}>
-                            <EditIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                        <Tooltip title="Enlace Mágico de Carga (7 días)">
-                          <IconButton
-                            size="small"
-                            color="primary"
-                            disabled={magicLinkMutation.isPending}
-                            onClick={() => magicLinkMutation.mutate(r)}
-                          >
-                            <LinkIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                        <Tooltip title="Evaluar Desempeño">
-                          <IconButton
-                            size="small"
-                            color="secondary"
-                            onClick={() => setEvalTarget(r)}
-                          >
-                            <RateReviewIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      </Stack>
-                    </TableCell>
-                  </TableRow>
-                );
-              })
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+                        {r.email && (
+                          <Typography variant="caption" color="text.secondary">
+                            {r.email}
+                          </Typography>
+                        )}
+                      </TableCell>
+                      <TableCell sx={monoSx}>{r.rut}</TableCell>
+                      <TableCell>
+                        <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+                          {(r.specialties ?? []).slice(0, 3).map((sp) => (
+                            <Chip key={sp} size="small" variant="outlined" label={sp} />
+                          ))}
+                        </Stack>
+                      </TableCell>
+                      <TableCell align="center">
+                        <DocIcon present={Boolean(r.cv_key)} label="CV" />
+                      </TableCell>
+                      <TableCell align="center">
+                        <DocIcon present={Boolean(r.degrees_key)} label="Títulos" />
+                      </TableCell>
+                      <TableCell align="center">
+                        <DocIcon present={Boolean(r.contract_key)} label="Contrato" />
+                      </TableCell>
+                      <TableCell align="center">
+                        <DocIcon present={Boolean(r.reuf_key)} label="REUF (opcional)" />
+                      </TableCell>
+                      <TableCell sx={tabularSx}>{formatDate(r.last_evaluated_at)}</TableCell>
+                      <TableCell>
+                        <Chip size="small" color={st.color} label={st.label} />
+                      </TableCell>
+                      <TableCell align="right">
+                        <Stack direction="row" spacing={0.5} justifyContent="flex-end">
+                          <Tooltip title="Editar relator">
+                            <IconButton
+                              size="small"
+                              aria-label={`Editar relator ${r.full_name}`}
+                              onClick={() => openEdit(r)}
+                            >
+                              <EditOutlinedIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                          <Tooltip title="Enlace Mágico de Carga (7 días)">
+                            <IconButton
+                              size="small"
+                              color="primary"
+                              aria-label={`Enviar enlace mágico a ${r.full_name}`}
+                              disabled={magicLinkMutation.isPending}
+                              onClick={() => magicLinkMutation.mutate(r)}
+                            >
+                              <LinkIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                          <Tooltip title="Evaluar Desempeño">
+                            <IconButton
+                              size="small"
+                              color="primary"
+                              aria-label={`Evaluar desempeño de ${r.full_name}`}
+                              onClick={() => setEvalTarget(r)}
+                            >
+                              <RateReviewOutlinedIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        </Stack>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
+              )}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      )}
 
       {/* Create / Edit Relator Dialog */}
       <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="sm" fullWidth>
@@ -329,6 +333,9 @@ export function RelatorsPage() {
               label="RUT"
               value={rut}
               onChange={(e) => setRut(e.target.value)}
+              onBlur={() => {
+                if (!editing && rut.trim().length >= 2) setRut(formatRut(rut));
+              }}
               disabled={editing !== null}
               placeholder="12.345.678-5"
               required
@@ -345,7 +352,7 @@ export function RelatorsPage() {
               label="WhatsApp / Teléfono"
               value={whatsapp}
               onChange={(e) => setWhatsapp(e.target.value)}
-              placeholder="+56912345678"
+              placeholder="+56 9 1234 5678"
               fullWidth
             />
             <TextField

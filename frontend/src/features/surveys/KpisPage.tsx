@@ -5,12 +5,12 @@ import {
   Box,
   Button,
   Chip,
-  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   FormControl,
+  IconButton,
   InputLabel,
   LinearProgress,
   MenuItem,
@@ -18,23 +18,21 @@ import {
   Select,
   Stack,
   TextField,
+  Tooltip,
   Typography,
 } from '@mui/material';
-import EditIcon from '@mui/icons-material/Edit';
-import ReportProblemIcon from '@mui/icons-material/ReportProblem';
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import { api } from '@/api/endpoints';
 import type {
   LowScoreAlert,
   QualityObjective,
   QualityObjectiveOperator,
-  TrafficLight,
 } from '@/domain/nch2728';
-
-const STATUS_COLOR: Record<TrafficLight, 'success' | 'warning' | 'error'> = {
-  verde: 'success',
-  amarillo: 'warning',
-  rojo: 'error',
-};
+import { TRAFFIC_LIGHT_DISPLAY } from '@/domain/statusLabels';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { SectionSkeleton } from '@/components/ui/LoadingSkeleton';
+import { tabularSx, tokens } from '@/theme/tokens';
 
 const MODALITY_LABELS: Record<string, string> = {
   presencial: 'Presencial',
@@ -70,7 +68,12 @@ export function KpisPage() {
   });
 
   const updateObjectiveMutation = useMutation({
-    mutationFn: ({ id, name, target_value, operator }: {
+    mutationFn: ({
+      id,
+      name,
+      target_value,
+      operator,
+    }: {
       id: string;
       name: string;
       target_value: number;
@@ -127,37 +130,28 @@ export function KpisPage() {
 
   return (
     <Stack spacing={3}>
-      <Stack
-        direction={{ xs: 'column', sm: 'row' }}
-        justifyContent="space-between"
-        alignItems={{ xs: 'flex-start', sm: 'center' }}
-        spacing={2}
-      >
-        <Box>
-          <Typography variant="h4" fontWeight={600}>
-            Objetivos e Indicadores de Calidad
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            Seguimiento en vivo de los 5 indicadores canónicos OTEC (Cláusulas 6.2 y 9.1 NCh
-            2728:2015).
-          </Typography>
-        </Box>
-        <FormControl size="small" sx={{ minWidth: 120 }}>
-          <InputLabel id="kpi-year-label">Año</InputLabel>
-          <Select
-            labelId="kpi-year-label"
-            label="Año"
-            value={year}
-            onChange={(e) => setYear(Number(e.target.value))}
-          >
-            {yearOptions.map((y) => (
-              <MenuItem key={y} value={y}>
-                {y}
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
-      </Stack>
+      <PageHeader
+        title="Objetivos e Indicadores de Calidad"
+        clauseTag="Cláusulas 6.2 y 9.1"
+        subtitle="Seguimiento en vivo de los 5 indicadores canónicos OTEC y activación de mejora continua."
+        actions={
+          <FormControl size="small" sx={{ minWidth: 112 }}>
+            <InputLabel id="kpi-year-label">Año</InputLabel>
+            <Select
+              labelId="kpi-year-label"
+              label="Año"
+              value={year}
+              onChange={(e) => setYear(Number(e.target.value))}
+            >
+              {yearOptions.map((y) => (
+                <MenuItem key={y} value={y}>
+                  {y}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+        }
+      />
 
       {capaSuccessMsg && (
         <Alert severity="success" onClose={() => setCapaSuccessMsg(null)}>
@@ -166,73 +160,89 @@ export function KpisPage() {
       )}
 
       {summaryQuery.isLoading ? (
-        <Stack direction="row" spacing={2} alignItems="center">
-          <CircularProgress size={24} />
-          <Typography variant="body2">Calculando indicadores de calidad…</Typography>
+        <Stack spacing={2.5}>
+          <SectionSkeleton lines={2} />
+          <SectionSkeleton lines={3} />
         </Stack>
       ) : summaryQuery.isError ? (
         <Alert severity="error">No se pudieron cargar los indicadores de calidad.</Alert>
       ) : summary ? (
         <>
-          {/* 5 KPI Cards */}
-          <Box
-            sx={{
-              display: 'grid',
-              gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(5, 1fr)' },
-              gap: 2,
-            }}
-          >
-            {summary.kpis.map((kpi) => {
-              const hasEditableObj = objectives.some((o) => o.metric_key === kpi.metric_key);
-              return (
-                <Paper key={kpi.metric_key} variant="outlined" sx={{ p: 2 }}>
-                  <Stack spacing={1.25} height="100%" justifyContent="space-between">
-                    <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
-                      <Typography variant="subtitle2" color="text.secondary">
-                        {kpi.name}
-                      </Typography>
-                      {hasEditableObj && (
-                        <Button
-                          size="small"
-                          sx={{ minWidth: 0, p: 0.5 }}
-                          aria-label={`Editar meta ${kpi.name}`}
-                          onClick={() => openEditObjective(kpi.metric_key)}
-                        >
-                          <EditIcon fontSize="small" />
-                        </Button>
-                      )}
-                    </Stack>
+          {/* 5 KPI Strip — Unified hairline grid */}
+          {summary.kpis.length > 0 && (
+            <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: {
+                    xs: '1fr',
+                    sm: 'repeat(2, 1fr)',
+                    lg: `repeat(${Math.min(5, summary.kpis.length)}, 1fr)`,
+                  },
+                  gap: '1px',
+                  bgcolor: tokens.colors.border,
+                }}
+              >
+                {summary.kpis.map((kpi) => {
+                  const hasEditableObj = objectives.some((o) => o.metric_key === kpi.metric_key);
+                  const statusMeta = TRAFFIC_LIGHT_DISPLAY[kpi.status];
+                  return (
+                    <Box
+                      key={kpi.metric_key}
+                      sx={{
+                        bgcolor: tokens.colors.surface,
+                        p: 2.25,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between',
+                        gap: 1.5,
+                      }}
+                    >
+                      <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
+                        <Typography variant="subtitle2" color="text.secondary">
+                          {kpi.name}
+                        </Typography>
+                        {hasEditableObj && (
+                          <Tooltip title="Editar meta del objetivo">
+                            <IconButton
+                              size="small"
+                              aria-label={`Editar meta ${kpi.name}`}
+                              onClick={() => openEditObjective(kpi.metric_key)}
+                              sx={{ mt: -0.5, mr: -0.5 }}
+                            >
+                              <EditOutlinedIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        )}
+                      </Stack>
 
-                    <Typography variant="h4" fontWeight={700}>
-                      {kpi.actual_value != null ? `${kpi.actual_value.toFixed(1)}%` : 'S/D'}
-                    </Typography>
-
-                    <Stack direction="row" justifyContent="space-between" alignItems="center">
-                      <Typography variant="caption" color="text.secondary">
-                        Meta {kpi.operator === 'gte' ? '≥' : '≤'} {kpi.target_value}%
+                      <Typography variant="h3" sx={tabularSx}>
+                        {kpi.actual_value != null ? `${kpi.actual_value.toFixed(1)}%` : 'S/D'}
                       </Typography>
-                      <Chip
-                        size="small"
-                        label={kpi.status}
-                        color={STATUS_COLOR[kpi.status]}
-                      />
-                    </Stack>
-                  </Stack>
-                </Paper>
-              );
-            })}
-          </Box>
+
+                      <Stack direction="row" justifyContent="space-between" alignItems="center">
+                        <Typography variant="caption" color="text.secondary" sx={tabularSx}>
+                          Meta {kpi.operator === 'gte' ? '≥' : '≤'} {kpi.target_value}%
+                        </Typography>
+                        <Chip size="small" label={statusMeta.kpiLabel} color={statusMeta.color} />
+                      </Stack>
+                    </Box>
+                  );
+                })}
+              </Box>
+            </Paper>
+          )}
 
           {/* Monthly Trend & Modality Breakdown */}
           <Box
             sx={{
               display: 'grid',
               gridTemplateColumns: { xs: '1fr', md: '2fr 1fr' },
-              gap: 2,
+              gap: 2.5,
             }}
           >
-            <Paper variant="outlined" sx={{ p: 2.5 }}>
-              <Typography variant="h6" gutterBottom>
+            <Paper variant="outlined" sx={{ p: { xs: 2.5, sm: 3 } }}>
+              <Typography variant="h6" sx={{ mb: 1.5 }}>
                 Tendencia Mensual de Satisfacción Participantes
               </Typography>
               {summary.monthly_trend.length === 0 ? (
@@ -240,12 +250,14 @@ export function KpisPage() {
                   Sin respuestas de encuestas registradas en {year}.
                 </Typography>
               ) : (
-                <Stack spacing={1.25} sx={{ mt: 1 }}>
+                <Stack spacing={1.5}>
                   {summary.monthly_trend.map((point) => (
                     <Stack key={point.month} spacing={0.5}>
                       <Stack direction="row" justifyContent="space-between">
-                        <Typography variant="body2">{point.month}</Typography>
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" fontWeight={500} sx={tabularSx}>
+                          {point.month}
+                        </Typography>
+                        <Typography variant="body2" color="text.secondary" sx={tabularSx}>
                           {point.participant_pct != null
                             ? `${point.participant_pct.toFixed(1)}% (${point.response_count} resp.)`
                             : 'Sin datos'}
@@ -263,7 +275,6 @@ export function KpisPage() {
                                 ? 'warning'
                                 : 'error'
                         }
-                        sx={{ height: 8, borderRadius: 1 }}
                       />
                     </Stack>
                   ))}
@@ -271,8 +282,8 @@ export function KpisPage() {
               )}
             </Paper>
 
-            <Paper variant="outlined" sx={{ p: 2.5 }}>
-              <Typography variant="h6" gutterBottom>
+            <Paper variant="outlined" sx={{ p: { xs: 2.5, sm: 3 } }}>
+              <Typography variant="h6" sx={{ mb: 1.5 }}>
                 Satisfacción por Modalidad
               </Typography>
               {summary.by_modality.length === 0 ? (
@@ -280,14 +291,14 @@ export function KpisPage() {
                   Sin datos por modalidad en {year}.
                 </Typography>
               ) : (
-                <Stack spacing={1.5} sx={{ mt: 1 }}>
+                <Stack spacing={1.5}>
                   {summary.by_modality.map((m) => (
                     <Stack key={m.modality} spacing={0.5}>
                       <Stack direction="row" justifyContent="space-between">
-                        <Typography variant="body2">
+                        <Typography variant="body2" fontWeight={500}>
                           {MODALITY_LABELS[m.modality] ?? m.modality}
                         </Typography>
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" color="text.secondary" sx={tabularSx}>
                           {m.participant_pct != null
                             ? `${m.participant_pct.toFixed(1)}% (${m.run_count} cursos)`
                             : 'Sin datos'}
@@ -305,7 +316,6 @@ export function KpisPage() {
                                 ? 'warning'
                                 : 'error'
                         }
-                        sx={{ height: 8, borderRadius: 1 }}
                       />
                     </Stack>
                   ))}
@@ -315,9 +325,9 @@ export function KpisPage() {
           </Box>
 
           {/* Low Score Alerts (< 75%) */}
-          <Paper variant="outlined" sx={{ p: 2.5 }}>
+          <Paper variant="outlined" sx={{ p: { xs: 2.5, sm: 3 } }}>
             <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.5 }}>
-              <ReportProblemIcon color="warning" />
+              <WarningAmberIcon color="warning" fontSize="small" />
               <Typography variant="h6">
                 Alertas de Baja Satisfacción (&lt;75%) ({summary.low_score_alerts.length})
               </Typography>
@@ -337,6 +347,7 @@ export function KpisPage() {
                         color="inherit"
                         size="small"
                         variant="outlined"
+                        sx={{ borderColor: 'currentColor', flexShrink: 0 }}
                         onClick={() => openCapaDialog(alert)}
                       >
                         Abrir No Conformidad
@@ -362,8 +373,8 @@ export function KpisPage() {
         fullWidth
       >
         <DialogTitle>Editar Objetivo de Calidad</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
+        <DialogContent dividers>
+          <Stack spacing={2} sx={{ mt: 0.5 }}>
             <TextField
               label="Nombre del indicador"
               value={editName}
@@ -425,8 +436,8 @@ export function KpisPage() {
         fullWidth
       >
         <DialogTitle>Abrir No Conformidad (Origen: Encuesta)</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
+        <DialogContent dividers>
+          <Stack spacing={2} sx={{ mt: 0.5 }}>
             <Alert severity="info">
               Se creará una No Conformidad en Cláusula 9 vinculada a la ejecución del curso{' '}
               <strong>{capaAlert?.course_name}</strong>.

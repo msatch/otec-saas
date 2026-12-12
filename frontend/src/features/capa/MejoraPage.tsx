@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Box, Paper, Stack, Tab, Tabs, Typography } from '@mui/material';
+import { Box, Paper, Stack, Tab, Tabs } from '@mui/material';
+import { PageHeader } from '@/components/ui/PageHeader';
 import { CapaTab } from './CapaTab';
 import { InternalAuditTab } from './InternalAuditTab';
 import { ManagementReviewTab } from './ManagementReviewTab';
@@ -9,17 +10,13 @@ export function MejoraPage() {
 
   return (
     <Stack spacing={3}>
-      <Box>
-        <Typography variant="h4" fontWeight={600}>
-          Mejora Continua
-        </Typography>
-        <Typography variant="body2" color="text.secondary">
-          No Conformidades y CAPA, Auditoría Interna y Revisión por la Dirección (Cláusulas 9.2,
-          9.3 y 10 NCh 2728:2015).
-        </Typography>
-      </Box>
+      <PageHeader
+        title="Mejora Continua"
+        clauseTag="Cláusulas 9.2, 9.3 y 10"
+        subtitle="Gestión de No Conformidades y CAPA, Auditoría Interna y Acta de Revisión por la Dirección."
+      />
 
-      <Paper variant="outlined">
+      <Paper variant="outlined" className="no-print">
         <Tabs
           value={tab}
           onChange={(_, v: number) => setTab(v)}

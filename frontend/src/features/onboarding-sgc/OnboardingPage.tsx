@@ -6,6 +6,7 @@ import {
   Box,
   Button,
   Checkbox,
+  Divider,
   FormControl,
   FormControlLabel,
   FormGroup,
@@ -27,6 +28,8 @@ import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import { api } from '@/api/endpoints';
 import { ApiError } from '@/api/client';
 import type { Modality, TeamSize } from '@/domain/nch2728';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { tokens } from '@/theme/tokens';
 
 const STEPS = [
   'Modalidades y Operación SENCE',
@@ -153,15 +156,10 @@ export function OnboardingPage() {
   return (
     <Box maxWidth={780} mx="auto">
       <Stack spacing={3}>
-        <Box>
-          <Typography variant="h5" fontWeight={600}>
-            Configuración Inicial de tu OTEC (NCh 2728:2015)
-          </Typography>
-          <Typography variant="body2" color="text.secondary" mt={0.5}>
-            Responde 3 pasos breves para generar tu Kit Base del SGC (Lista Maestra de documentos y
-            objetivos de calidad) adaptado a tus modalidades y operación SENCE.
-          </Typography>
-        </Box>
+        <PageHeader
+          title="Configuración Inicial de tu OTEC (NCh 2728:2015)"
+          subtitle="Completa 3 pasos breves para generar tu Kit Base del SGC (Lista Maestra de documentos y objetivos de calidad) adaptado a tus modalidades reales."
+        />
 
         {orgQuery.isLoading && <LinearProgress />}
         {orgQuery.isError && (
@@ -171,8 +169,8 @@ export function OnboardingPage() {
           </Alert>
         )}
 
-        <Paper variant="outlined" sx={{ p: 3 }}>
-          <Stepper activeStep={activeStep} alternativeLabel sx={{ mb: 4 }}>
+        <Paper variant="outlined" sx={{ p: { xs: 2.5, sm: 3.5 } }}>
+          <Stepper activeStep={activeStep} alternativeLabel sx={{ mb: 3.5 }}>
             {STEPS.map((label) => (
               <Step key={label}>
                 <StepLabel>{label}</StepLabel>
@@ -180,14 +178,16 @@ export function OnboardingPage() {
             ))}
           </Stepper>
 
+          <Divider sx={{ mb: 3 }} />
+
           {validationError && (
-            <Alert severity="error" sx={{ mb: 2 }}>
+            <Alert severity="error" sx={{ mb: 2.5 }}>
               {validationError}
             </Alert>
           )}
 
           {completeMutation.isError && (
-            <Alert severity="error" sx={{ mb: 2 }}>
+            <Alert severity="error" sx={{ mb: 2.5 }}>
               {getErrorMessage(completeMutation.error)}
             </Alert>
           )}
@@ -195,32 +195,52 @@ export function OnboardingPage() {
           {activeStep === 0 && (
             <Stack spacing={3}>
               <FormControl component="fieldset">
-                <FormLabel component="legend">
+                <FormLabel
+                  component="legend"
+                  sx={{ fontWeight: 600, color: 'text.primary', mb: 1.25 }}
+                >
                   1. ¿Qué modalidades de capacitación imparte tu OTEC?
                 </FormLabel>
-                <FormGroup sx={{ mt: 1 }}>
-                  {MODALITY_OPTIONS.map((opt) => (
-                    <Box key={opt.value} mb={1}>
-                      <FormControlLabel
-                        control={
-                          <Checkbox
-                            checked={modalities.includes(opt.value)}
-                            onChange={() => toggleModality(opt.value)}
-                          />
-                        }
-                        label={
-                          <Box>
-                            <Typography variant="body1" fontWeight={500}>
-                              {opt.label}
-                            </Typography>
-                            <Typography variant="caption" color="text.secondary">
-                              {opt.helper}
-                            </Typography>
-                          </Box>
-                        }
-                      />
-                    </Box>
-                  ))}
+                <FormGroup sx={{ gap: 1.25 }}>
+                  {MODALITY_OPTIONS.map((opt) => {
+                    const selected = modalities.includes(opt.value);
+                    return (
+                      <Box
+                        key={opt.value}
+                        sx={{
+                          px: 2,
+                          py: 1.25,
+                          borderRadius: `${tokens.radii.sm}px`,
+                          border: `1px solid ${
+                            selected ? tokens.colors.brand.border : tokens.colors.border
+                          }`,
+                          bgcolor: selected ? tokens.colors.brand.light : tokens.colors.canvas,
+                          transition: `background-color ${tokens.motion.fast}, border-color ${tokens.motion.fast}`,
+                        }}
+                      >
+                        <FormControlLabel
+                          sx={{ m: 0, width: '100%', alignItems: 'flex-start' }}
+                          control={
+                            <Checkbox
+                              checked={selected}
+                              onChange={() => toggleModality(opt.value)}
+                              sx={{ pt: 0.5 }}
+                            />
+                          }
+                          label={
+                            <Box sx={{ ml: 0.5 }}>
+                              <Typography variant="body1" fontWeight={600}>
+                                {opt.label}
+                              </Typography>
+                              <Typography variant="caption" color="text.secondary">
+                                {opt.helper}
+                              </Typography>
+                            </Box>
+                          }
+                        />
+                      </Box>
+                    );
+                  })}
                 </FormGroup>
               </FormControl>
 
@@ -309,8 +329,14 @@ export function OnboardingPage() {
             </Stack>
           )}
 
-          <Stack direction="row" justifyContent="space-between" mt={4}>
-            <Button disabled={activeStep === 0 || completeMutation.isPending} onClick={handleBack}>
+          <Divider sx={{ mt: 3.5, mb: 2.5 }} />
+
+          <Stack direction="row" justifyContent="space-between">
+            <Button
+              variant="outlined"
+              disabled={activeStep === 0 || completeMutation.isPending}
+              onClick={handleBack}
+            >
               Anterior
             </Button>
             {activeStep < STEPS.length - 1 ? (

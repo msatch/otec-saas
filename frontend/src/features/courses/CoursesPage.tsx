@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
-  Box,
   Button,
   Chip,
   Dialog,
@@ -33,30 +32,23 @@ import {
   Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
-import EditIcon from '@mui/icons-material/Edit';
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
-import FolderOpenIcon from '@mui/icons-material/FolderOpen';
+import FolderOpenOutlinedIcon from '@mui/icons-material/FolderOpenOutlined';
+import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined';
 import { api } from '@/api/endpoints';
 import { ApiError } from '@/api/client';
 import { UpgradePlanDialog } from '@/features/billing/UpgradePlanDialog';
 import type { Course, CourseRun, Modality } from '@/domain/nch2728';
-
-const MODALITY_LABELS: Record<Modality, string> = {
-  presencial: 'Presencial',
-  sincronico: 'Sincrónico',
-  elearning: 'E-Learning',
-};
-
-const RUN_STATUS_META: Record<
-  CourseRun['status'],
-  { label: string; color: 'default' | 'info' | 'success' | 'error' }
-> = {
-  planned: { label: 'Planificado', color: 'default' },
-  in_progress: { label: 'En Ejecución', color: 'info' },
-  active: { label: 'En Ejecución', color: 'info' },
-  closed: { label: 'Cerrado', color: 'success' },
-  cancelled: { label: 'Cancelado', color: 'error' },
-};
+import {
+  COURSE_RUN_STATUS_DISPLAY,
+  MODALITY_DISPLAY,
+  RELATOR_STATUS_DISPLAY,
+} from '@/domain/statusLabels';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { TableEmptyRow } from '@/components/ui/EmptyState';
+import { TableSkeleton } from '@/components/ui/LoadingSkeleton';
+import { monoSx, tabularSx } from '@/theme/tokens';
 
 function getErrorMessage(err: unknown): string {
   if (err instanceof ApiError) return err.message;
@@ -234,25 +226,22 @@ export function CoursesPage() {
 
   return (
     <Stack spacing={3}>
-      <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" spacing={2}>
-        <Box>
-          <Typography variant="h5" fontWeight={600}>
-            Cursos y Carpetas de Ejecución
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            Operación de cursos SENCE y respaldo documental por ejecución (NCh 2728 — Cláusula 8).
-          </Typography>
-        </Box>
-        {tab === 0 ? (
-          <Button variant="contained" startIcon={<AddIcon />} onClick={openCreateRun}>
-            Nueva Ejecución
-          </Button>
-        ) : (
-          <Button variant="contained" startIcon={<AddIcon />} onClick={openCreateCourse}>
-            Nuevo Curso en Catálogo
-          </Button>
-        )}
-      </Stack>
+      <PageHeader
+        title="Cursos y Carpetas de Ejecución"
+        clauseTag="Cláusula 8"
+        subtitle="Operación de cursos SENCE y respaldo documental trazable por ejecución."
+        actions={
+          tab === 0 ? (
+            <Button variant="contained" startIcon={<AddIcon />} onClick={openCreateRun}>
+              Nueva Ejecución
+            </Button>
+          ) : (
+            <Button variant="contained" startIcon={<AddIcon />} onClick={openCreateCourse}>
+              Nuevo Curso en Catálogo
+            </Button>
+          )
+        }
+      />
 
       {actionError && (
         <Alert severity="error" onClose={() => setActionError(null)}>
@@ -260,7 +249,7 @@ export function CoursesPage() {
         </Alert>
       )}
 
-      <Paper variant="outlined">
+      <Paper variant="outlined" sx={{ borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }}>
         <Tabs value={tab} onChange={(_, v: number) => setTab(v)}>
           <Tab label={`Ejecuciones (Carpetas de Curso) (${runs.length})`} />
           <Tab label={`Catálogo de Cursos (${courses.length})`} />
@@ -269,193 +258,221 @@ export function CoursesPage() {
 
       {tab === 0 && (
         <>
-          {runsQuery.isLoading && <LinearProgress />}
           {runsQuery.isError && (
             <Alert severity="error">
               Error al cargar ejecuciones: {getErrorMessage(runsQuery.error)}
             </Alert>
           )}
-          <TableContainer component={Paper} variant="outlined">
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Curso / Código SENCE</TableCell>
-                  <TableCell>Modalidad</TableCell>
-                  <TableCell>Fechas</TableCell>
-                  <TableCell>Relator</TableCell>
-                  <TableCell>Carpeta Cl. 8</TableCell>
-                  <TableCell>Estado</TableCell>
-                  <TableCell align="right">Carpeta</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {!runsQuery.isLoading && runs.length === 0 ? (
+          {runsQuery.isLoading ? (
+            <TableSkeleton rows={4} />
+          ) : (
+            <TableContainer component={Paper} variant="outlined">
+              <Table size="small">
+                <TableHead>
                   <TableRow>
-                    <TableCell colSpan={7} align="center" sx={{ py: 4 }}>
-                      <Typography variant="body2" color="text.secondary">
-                        Aún no hay ejecuciones registradas. Crea la primera desde &ldquo;Nueva
-                        Ejecución&rdquo;.
-                      </Typography>
-                    </TableCell>
+                    <TableCell>Curso / Código SENCE</TableCell>
+                    <TableCell>Modalidad</TableCell>
+                    <TableCell>Fechas</TableCell>
+                    <TableCell>Relator</TableCell>
+                    <TableCell>Carpeta Cl. 8</TableCell>
+                    <TableCell>Estado</TableCell>
+                    <TableCell align="right">Carpeta</TableCell>
                   </TableRow>
-                ) : (
-                  runs.map((run) => {
-                    const { done, total } = countChecklist(run);
-                    const pct = Math.round((done / total) * 100);
-                    const relatorWarn =
-                      run.relator_id && run.relator_status && run.relator_status !== 'habilitado';
-                    const statusInfo = RUN_STATUS_META[run.status] ?? {
-                      label: run.status,
-                      color: 'default' as const,
-                    };
+                </TableHead>
+                <TableBody>
+                  {runs.length === 0 ? (
+                    <TableEmptyRow
+                      colSpan={7}
+                      icon={<FolderOpenOutlinedIcon fontSize="small" />}
+                      title="Sin ejecuciones de cursos registradas"
+                      description="Usa «Nueva Ejecución» para abrir tu primera Carpeta del Curso con checklist de Cláusula 8, nómina RUT, encuestas QR y diplomas."
+                    />
+                  ) : (
+                    runs.map((run) => {
+                      const { done, total } = countChecklist(run);
+                      const pct = Math.round((done / total) * 100);
+                      const relatorWarn =
+                        run.relator_id && run.relator_status && run.relator_status !== 'habilitado';
+                      const statusInfo = COURSE_RUN_STATUS_DISPLAY[run.status] ?? {
+                        label: run.status,
+                        color: 'default' as const,
+                      };
 
-                    return (
-                      <TableRow
-                        key={run.id}
-                        hover
-                        sx={{ cursor: 'pointer' }}
-                        onClick={() => navigate(`/cursos/${run.id}`)}
-                      >
-                        <TableCell>
-                          <Typography variant="body2" fontWeight={600}>
-                            {run.course_name || 'Curso'}
-                          </Typography>
-                          <Typography variant="caption" color="text.secondary">
-                            {run.sence_code ? `SENCE ${run.sence_code}` : 'Sin Código SENCE'}
-                            {run.client_company ? ` · ${run.client_company}` : ''}
-                          </Typography>
-                        </TableCell>
-                        <TableCell>
-                          {run.modality ? (
-                            <Chip size="small" variant="outlined" label={MODALITY_LABELS[run.modality]} />
-                          ) : (
-                            '—'
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <Typography variant="body2">
-                            {run.starts_on}
-                            {run.ends_on ? ` → ${run.ends_on}` : ''}
-                          </Typography>
-                        </TableCell>
-                        <TableCell>
-                          {run.relator_name ? (
-                            <Stack direction="row" spacing={0.5} alignItems="center">
-                              <Typography variant="body2">{run.relator_name}</Typography>
-                              {relatorWarn && (
-                                <Tooltip title="Relator no habilitado (documentos pendientes o evaluación vencida)">
-                                  <WarningAmberIcon color="warning" fontSize="small" />
-                                </Tooltip>
-                              )}
-                            </Stack>
-                          ) : (
+                      return (
+                        <TableRow
+                          key={run.id}
+                          hover
+                          tabIndex={0}
+                          sx={{ cursor: 'pointer' }}
+                          onClick={() => navigate(`/cursos/${run.id}`)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              navigate(`/cursos/${run.id}`);
+                            }
+                          }}
+                        >
+                          <TableCell>
+                            <Typography variant="body2" fontWeight={600}>
+                              {run.course_name || 'Curso'}
+                            </Typography>
                             <Typography variant="caption" color="text.secondary">
-                              Sin asignar
+                              {run.sence_code ? (
+                                <Typography component="span" variant="caption" sx={monoSx}>
+                                  SENCE {run.sence_code}
+                                </Typography>
+                              ) : (
+                                'Sin Código SENCE'
+                              )}
+                              {run.client_company ? ` · ${run.client_company}` : ''}
                             </Typography>
-                          )}
-                        </TableCell>
-                        <TableCell sx={{ minWidth: 140 }}>
-                          <Stack spacing={0.5}>
-                            <Typography variant="caption" fontWeight={600}>
-                              {done}/{total} evidencias
+                          </TableCell>
+                          <TableCell>
+                            {run.modality ? (
+                              <Chip
+                                size="small"
+                                variant="outlined"
+                                label={MODALITY_DISPLAY[run.modality]}
+                              />
+                            ) : (
+                              '—'
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <Typography variant="body2" sx={tabularSx}>
+                              {run.starts_on}
+                              {run.ends_on ? ` → ${run.ends_on}` : ''}
                             </Typography>
-                            <LinearProgress
-                              variant="determinate"
-                              value={pct}
-                              color={done === total ? 'success' : 'primary'}
-                            />
-                          </Stack>
-                        </TableCell>
-                        <TableCell>
-                          <Chip size="small" label={statusInfo.label} color={statusInfo.color} />
-                        </TableCell>
-                        <TableCell align="right" onClick={(e) => e.stopPropagation()}>
-                          <Tooltip title="Abrir Carpeta del Curso">
-                            <IconButton
-                              size="small"
-                              color="primary"
-                              onClick={() => navigate(`/cursos/${run.id}`)}
-                            >
-                              <FolderOpenIcon fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })
-                )}
-              </TableBody>
-            </Table>
-          </TableContainer>
+                          </TableCell>
+                          <TableCell>
+                            {run.relator_name ? (
+                              <Stack direction="row" spacing={0.5} alignItems="center">
+                                <Typography variant="body2">{run.relator_name}</Typography>
+                                {relatorWarn && (
+                                  <Tooltip title="Relator no habilitado (documentos pendientes o evaluación vencida)">
+                                    <WarningAmberIcon color="warning" fontSize="small" />
+                                  </Tooltip>
+                                )}
+                              </Stack>
+                            ) : (
+                              <Typography variant="caption" color="text.secondary">
+                                Sin asignar
+                              </Typography>
+                            )}
+                          </TableCell>
+                          <TableCell sx={{ minWidth: 150 }}>
+                            <Stack spacing={0.5}>
+                              <Typography variant="caption" fontWeight={600} sx={tabularSx}>
+                                {done}/{total} evidencias
+                              </Typography>
+                              <LinearProgress
+                                variant="determinate"
+                                value={pct}
+                                color={done === total ? 'success' : 'primary'}
+                              />
+                            </Stack>
+                          </TableCell>
+                          <TableCell>
+                            <Chip size="small" label={statusInfo.label} color={statusInfo.color} />
+                          </TableCell>
+                          <TableCell align="right" onClick={(e) => e.stopPropagation()}>
+                            <Tooltip title="Abrir Carpeta del Curso">
+                              <IconButton
+                                size="small"
+                                color="primary"
+                                aria-label={`Abrir carpeta ${run.course_name || 'del curso'}`}
+                                onClick={() => navigate(`/cursos/${run.id}`)}
+                              >
+                                <FolderOpenOutlinedIcon fontSize="small" />
+                              </IconButton>
+                            </Tooltip>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
+                  )}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
         </>
       )}
 
       {tab === 1 && (
         <>
-          {coursesQuery.isLoading && <LinearProgress />}
           {coursesQuery.isError && (
             <Alert severity="error">
               Error al cargar el catálogo: {getErrorMessage(coursesQuery.error)}
             </Alert>
           )}
-          <TableContainer component={Paper} variant="outlined">
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Nombre del Curso</TableCell>
-                  <TableCell>Código SENCE</TableCell>
-                  <TableCell>Modalidad</TableCell>
-                  <TableCell>Horas</TableCell>
-                  <TableCell>Activo</TableCell>
-                  <TableCell align="right">Acciones</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {!coursesQuery.isLoading && courses.length === 0 ? (
+          {coursesQuery.isLoading ? (
+            <TableSkeleton rows={4} />
+          ) : (
+            <TableContainer component={Paper} variant="outlined">
+              <Table size="small">
+                <TableHead>
                   <TableRow>
-                    <TableCell colSpan={6} align="center" sx={{ py: 4 }}>
-                      <Typography variant="body2" color="text.secondary">
-                        No hay cursos en el catálogo aún.
-                      </Typography>
-                    </TableCell>
+                    <TableCell>Nombre del Curso</TableCell>
+                    <TableCell>Código SENCE</TableCell>
+                    <TableCell>Modalidad</TableCell>
+                    <TableCell>Horas</TableCell>
+                    <TableCell>Activo</TableCell>
+                    <TableCell align="right">Acciones</TableCell>
                   </TableRow>
-                ) : (
-                  courses.map((course) => (
-                    <TableRow key={course.id} hover>
-                      <TableCell>
-                        <Typography variant="body2" fontWeight={600}>
-                          {course.name}
-                        </Typography>
-                      </TableCell>
-                      <TableCell>{course.sence_code || '—'}</TableCell>
-                      <TableCell>
-                        <Chip
-                          size="small"
-                          variant="outlined"
-                          label={MODALITY_LABELS[course.modality]}
-                        />
-                      </TableCell>
-                      <TableCell>{course.duration_hours} hrs</TableCell>
-                      <TableCell>
-                        <Switch
-                          size="small"
-                          checked={course.active}
-                          onChange={() => toggleCourseActiveMutation.mutate(course)}
-                        />
-                      </TableCell>
-                      <TableCell align="right">
-                        <Tooltip title="Editar curso">
-                          <IconButton size="small" onClick={() => openEditCourse(course)}>
-                            <EditIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </TableContainer>
+                </TableHead>
+                <TableBody>
+                  {courses.length === 0 ? (
+                    <TableEmptyRow
+                      colSpan={6}
+                      icon={<SchoolOutlinedIcon fontSize="small" />}
+                      title="Catálogo de cursos vacío"
+                      description="Registra tus programas base con Código SENCE, horas, modalidad y diseño instruccional desde «Nuevo Curso en Catálogo»."
+                    />
+                  ) : (
+                    courses.map((course) => (
+                      <TableRow key={course.id} hover>
+                        <TableCell>
+                          <Typography variant="body2" fontWeight={600}>
+                            {course.name}
+                          </Typography>
+                        </TableCell>
+                        <TableCell sx={monoSx}>{course.sence_code || '—'}</TableCell>
+                        <TableCell>
+                          <Chip
+                            size="small"
+                            variant="outlined"
+                            label={MODALITY_DISPLAY[course.modality]}
+                          />
+                        </TableCell>
+                        <TableCell sx={tabularSx}>{course.duration_hours} hrs</TableCell>
+                        <TableCell>
+                          <Switch
+                            size="small"
+                            checked={course.active}
+                            inputProps={{
+                              'aria-label': `Curso activo ${course.name}`,
+                            }}
+                            onChange={() => toggleCourseActiveMutation.mutate(course)}
+                          />
+                        </TableCell>
+                        <TableCell align="right">
+                          <Tooltip title="Editar curso">
+                            <IconButton
+                              size="small"
+                              aria-label={`Editar curso ${course.name}`}
+                              onClick={() => openEditCourse(course)}
+                            >
+                              <EditOutlinedIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
         </>
       )}
 
@@ -489,11 +506,15 @@ export function CoursesPage() {
                 onChange={(e) => setRunRelatorId(e.target.value)}
               >
                 <MenuItem value="">Sin asignar</MenuItem>
-                {relators.map((r) => (
-                  <MenuItem key={r.id} value={r.id}>
-                    {r.full_name} ({r.status === 'habilitado' ? 'Habilitado' : 'Atención: ' + r.status})
-                  </MenuItem>
-                ))}
+                {relators.map((r) => {
+                  const statusLabel = RELATOR_STATUS_DISPLAY[r.status]?.label ?? r.status;
+                  return (
+                    <MenuItem key={r.id} value={r.id}>
+                      {r.full_name} (
+                      {r.status === 'habilitado' ? 'Habilitado' : `Atención: ${statusLabel}`})
+                    </MenuItem>
+                  );
+                })}
               </Select>
             </FormControl>
 
@@ -569,6 +590,7 @@ export function CoursesPage() {
                 label="Código SENCE (opcional)"
                 value={courseSenceCode}
                 onChange={(e) => setCourseSenceCode(e.target.value)}
+                placeholder="Ej: 1237991001"
                 fullWidth
               />
               <TextField

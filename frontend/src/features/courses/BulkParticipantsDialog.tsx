@@ -23,6 +23,7 @@ import { api } from '@/api/endpoints';
 import { ApiError } from '@/api/client';
 import { formatRut, isValidRut } from '@/domain/rut';
 import type { BulkParticipantRow } from '@/domain/nch2728';
+import { monoSx, tabularSx, tokens } from '@/theme/tokens';
 
 export interface ParsedParticipantPreview {
   row: number;
@@ -154,6 +155,7 @@ export function BulkParticipantsDialog({ open, runId, onClose }: BulkParticipant
             fullWidth
             value={rawText}
             onChange={(e) => setRawText(e.target.value)}
+            InputProps={{ sx: { fontFamily: tokens.fonts.mono, fontSize: '0.84375rem' } }}
             placeholder={
               'Juan Pérez Soto, 12.345.678-5, juan@empresa.cl, +56912345678\nMaría González, 11.111.111-1, maria@empresa.cl'
             }
@@ -169,13 +171,9 @@ export function BulkParticipantsDialog({ open, runId, onClose }: BulkParticipant
 
           {parsed.length > 0 && (
             <Box>
-              <Stack direction="row" spacing={1} alignItems="center" mb={1}>
+              <Stack direction="row" spacing={1} alignItems="center" mb={1.25} flexWrap="wrap">
                 <Typography variant="subtitle2">Vista previa de validación RUT:</Typography>
-                <Chip
-                  size="small"
-                  color="success"
-                  label={`${validRows.length} válidos`}
-                />
+                <Chip size="small" color="success" label={`${validRows.length} válidos`} />
                 {invalidCount > 0 && (
                   <Chip
                     size="small"
@@ -185,7 +183,13 @@ export function BulkParticipantsDialog({ open, runId, onClose }: BulkParticipant
                 )}
               </Stack>
 
-              <TableContainer sx={{ maxHeight: 240, border: '1px solid', borderColor: 'divider' }}>
+              <TableContainer
+                sx={{
+                  maxHeight: 240,
+                  border: `1px solid ${tokens.colors.border}`,
+                  borderRadius: `${tokens.radii.sm}px`,
+                }}
+              >
                 <Table size="small" stickyHeader>
                   <TableHead>
                     <TableRow>
@@ -198,9 +202,11 @@ export function BulkParticipantsDialog({ open, runId, onClose }: BulkParticipant
                   <TableBody>
                     {parsed.map((item) => (
                       <TableRow key={`${item.row}-${item.rutRaw}`}>
-                        <TableCell>{item.row}</TableCell>
+                        <TableCell sx={tabularSx}>{item.row}</TableCell>
                         <TableCell>{item.full_name || '—'}</TableCell>
-                        <TableCell>{item.rutFormatted || item.rutRaw || '—'}</TableCell>
+                        <TableCell sx={monoSx}>
+                          {item.rutFormatted || item.rutRaw || '—'}
+                        </TableCell>
                         <TableCell>
                           {item.valid ? (
                             <Chip size="small" color="success" label="Válido" />

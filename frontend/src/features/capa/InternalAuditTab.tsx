@@ -5,11 +5,11 @@ import {
   Box,
   Button,
   Chip,
-  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
+  Divider,
   FormControl,
   InputLabel,
   MenuItem,
@@ -26,9 +26,10 @@ import {
   Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
-import PrintIcon from '@mui/icons-material/Print';
-import SaveIcon from '@mui/icons-material/Save';
+import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined';
+import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined';
 import UpgradeIcon from '@mui/icons-material/Upgrade';
+import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
 import { api } from '@/api/endpoints';
 import {
   CLAUSE_LABELS,
@@ -36,13 +37,13 @@ import {
   type InternalAuditFinding,
   type InternalAuditFindingStatus,
 } from '@/domain/nch2728';
-
-const FINDING_STATUS_LABELS: Record<InternalAuditFindingStatus, string> = {
-  conforme: 'Conforme',
-  nc_menor: 'NC Menor',
-  nc_mayor: 'NC Mayor',
-  oportunidad_mejora: 'Oportunidad de Mejora',
-};
+import {
+  FINDING_STATUS_DISPLAY,
+  INTERNAL_AUDIT_STATUS_DISPLAY,
+} from '@/domain/statusLabels';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { TableSkeleton } from '@/components/ui/LoadingSkeleton';
+import { tabularSx } from '@/theme/tokens';
 
 export function InternalAuditTab() {
   const currentYear = new Date().getFullYear();
@@ -131,10 +132,11 @@ export function InternalAuditTab() {
         justifyContent="space-between"
         alignItems={{ xs: 'stretch', sm: 'center' }}
         spacing={2}
+        className="no-print"
       >
         <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
           {audits.length > 0 && (
-            <FormControl size="small" sx={{ minWidth: 240 }}>
+            <FormControl size="small" sx={{ minWidth: 260 }}>
               <InputLabel id="audit-select-label">Auditoría Interna</InputLabel>
               <Select
                 labelId="audit-select-label"
@@ -145,25 +147,23 @@ export function InternalAuditTab() {
                   setDraftFindings(null);
                 }}
               >
-                {audits.map((a) => (
-                  <MenuItem key={a.id} value={a.id}>
-                    Año {a.year} — {a.auditor_name || 'Sin auditor'} ({a.status})
-                  </MenuItem>
-                ))}
+                {audits.map((a) => {
+                  const stLabel =
+                    INTERNAL_AUDIT_STATUS_DISPLAY[a.status]?.label ?? a.status;
+                  return (
+                    <MenuItem key={a.id} value={a.id}>
+                      Año {a.year} — {a.auditor_name || 'Sin auditor'} ({stLabel})
+                    </MenuItem>
+                  );
+                })}
               </Select>
             </FormControl>
           )}
           {activeAudit && (
             <Chip
               size="small"
-              label={
-                activeAudit.status === 'completed'
-                  ? 'Completada'
-                  : activeAudit.status === 'in_progress'
-                    ? 'En progreso'
-                    : 'Planificada'
-              }
-              color={activeAudit.status === 'completed' ? 'success' : 'info'}
+              label={INTERNAL_AUDIT_STATUS_DISPLAY[activeAudit.status].label}
+              color={INTERNAL_AUDIT_STATUS_DISPLAY[activeAudit.status].color}
             />
           )}
         </Stack>
@@ -173,7 +173,7 @@ export function InternalAuditTab() {
             <Button
               variant="outlined"
               size="small"
-              startIcon={<PrintIcon />}
+              startIcon={<PrintOutlinedIcon />}
               onClick={() => window.print()}
             >
               Imprimir Informe
@@ -191,40 +191,50 @@ export function InternalAuditTab() {
       </Stack>
 
       {feedbackMsg && (
-        <Alert severity="success" onClose={() => setFeedbackMsg(null)}>
+        <Alert severity="success" className="no-print" onClose={() => setFeedbackMsg(null)}>
           {feedbackMsg}
         </Alert>
       )}
 
       {auditsQuery.isLoading ? (
-        <Stack direction="row" spacing={2} alignItems="center">
-          <CircularProgress size={22} />
-          <Typography variant="body2">Cargando Auditorías Internas…</Typography>
-        </Stack>
+        <TableSkeleton rows={4} />
       ) : auditsQuery.isError ? (
         <Alert severity="error">No se pudieron cargar las Auditorías Internas.</Alert>
       ) : !activeAudit ? (
-        <Alert severity="info">
-          Aún no hay Auditorías Internas creadas. Crea una para cargar la lista de verificación
-          NCh 2728:2015 (Cláusulas 4 a 10).
-        </Alert>
-      ) : (
         <Paper variant="outlined">
-          <Box sx={{ p: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+          <EmptyState
+            icon={<FactCheckOutlinedIcon fontSize="small" />}
+            title="Aún no hay Auditorías Internas creadas"
+            description="Usa «Nueva Auditoría Interna» para cargar la lista de verificación NCh 2728:2015 (Cláusulas 4 a 10) y promover hallazgos a CAPA."
+          />
+        </Paper>
+      ) : (
+        <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
+          <Box
+            sx={{
+              px: { xs: 2.5, sm: 3 },
+              py: 2,
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 1.5,
+            }}
+          >
             <Box>
               <Typography variant="h6">
                 Informe de Auditoría Interna {activeAudit.year}
               </Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="text.secondary" sx={tabularSx}>
                 Auditor: {activeAudit.auditor_name || 'No asignado'} · Fecha:{' '}
                 {activeAudit.performed_on || activeAudit.scheduled_on || 'Por definir'}
               </Typography>
             </Box>
-            <Stack direction="row" spacing={1}>
+            <Stack direction="row" spacing={1} className="no-print">
               <Button
                 size="small"
                 variant="outlined"
-                startIcon={<SaveIcon />}
+                startIcon={<SaveOutlinedIcon />}
                 disabled={saveMutation.isPending}
                 onClick={() =>
                   saveMutation.mutate({
@@ -256,15 +266,19 @@ export function InternalAuditTab() {
             </Stack>
           </Box>
 
+          <Divider />
+
           <TableContainer>
             <Table size="small">
               <TableHead>
                 <TableRow>
                   <TableCell>Cláusula</TableCell>
                   <TableCell>Requisito NCh 2728</TableCell>
-                  <TableCell sx={{ minWidth: 185 }}>Resultado</TableCell>
+                  <TableCell sx={{ minWidth: 190 }}>Resultado</TableCell>
                   <TableCell sx={{ minWidth: 240 }}>Notas / Evidencia</TableCell>
-                  <TableCell align="right">CAPA</TableCell>
+                  <TableCell align="right" className="no-print">
+                    CAPA
+                  </TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -285,6 +299,7 @@ export function InternalAuditTab() {
                         <Select
                           size="small"
                           fullWidth
+                          inputProps={{ 'aria-label': `Resultado Cláusula ${f.clause}` }}
                           value={f.status}
                           onChange={(e) =>
                             handleFindingChange(f.id, {
@@ -292,25 +307,26 @@ export function InternalAuditTab() {
                             })
                           }
                         >
-                          {(Object.keys(FINDING_STATUS_LABELS) as InternalAuditFindingStatus[]).map(
-                            (st) => (
-                              <MenuItem key={st} value={st}>
-                                {FINDING_STATUS_LABELS[st]}
-                              </MenuItem>
-                            ),
-                          )}
+                          {(
+                            Object.keys(FINDING_STATUS_DISPLAY) as InternalAuditFindingStatus[]
+                          ).map((st) => (
+                            <MenuItem key={st} value={st}>
+                              {FINDING_STATUS_DISPLAY[st].label}
+                            </MenuItem>
+                          ))}
                         </Select>
                       </TableCell>
                       <TableCell>
                         <TextField
                           size="small"
                           fullWidth
-                          placeholder="Notas de auditoría…"
+                          placeholder="Notas o evidencia verificada…"
+                          inputProps={{ 'aria-label': `Notas Cláusula ${f.clause}` }}
                           value={f.notes}
                           onChange={(e) => handleFindingChange(f.id, { notes: e.target.value })}
                         />
                       </TableCell>
-                      <TableCell align="right">
+                      <TableCell align="right" className="no-print">
                         {f.promoted_capa_id ? (
                           <Chip size="small" color="success" label="En CAPA" />
                         ) : isNc ? (
@@ -345,8 +361,8 @@ export function InternalAuditTab() {
       {/* Create Internal Audit Dialog */}
       <Dialog open={createOpen} onClose={() => setCreateOpen(false)} maxWidth="xs" fullWidth>
         <DialogTitle>Nueva Auditoría Interna NCh 2728</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
+        <DialogContent dividers>
+          <Stack spacing={2} sx={{ mt: 0.5 }}>
             <TextField
               label="Año del ciclo"
               type="number"

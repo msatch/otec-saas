@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
-  Box,
   Button,
   Chip,
   Dialog,
@@ -11,7 +10,6 @@ import {
   DialogTitle,
   FormControlLabel,
   IconButton,
-  LinearProgress,
   Paper,
   Stack,
   Switch,
@@ -26,22 +24,19 @@ import {
   Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
-import EditIcon from '@mui/icons-material/Edit';
-import RateReviewIcon from '@mui/icons-material/RateReview';
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import RateReviewOutlinedIcon from '@mui/icons-material/RateReviewOutlined';
+import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
 import { api } from '@/api/endpoints';
 import { ApiError } from '@/api/client';
 import { formatRut, isValidRut } from '@/domain/rut';
 import type { Supplier, SupplierRenewalStatus } from '@/domain/nch2728';
+import { SUPPLIER_RENEWAL_DISPLAY } from '@/domain/statusLabels';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { TableEmptyRow } from '@/components/ui/EmptyState';
+import { TableSkeleton } from '@/components/ui/LoadingSkeleton';
+import { monoSx, tabularSx } from '@/theme/tokens';
 import { EvaluationDialog } from './EvaluationDialog';
-
-const RENEWAL_META: Record<
-  SupplierRenewalStatus,
-  { label: string; color: 'success' | 'warning' | 'error' }
-> = {
-  vigente: { label: 'Vigente', color: 'success' },
-  por_vencer: { label: 'Por Vencer', color: 'warning' },
-  vencida: { label: 'Vencida', color: 'error' },
-};
 
 function getErrorMessage(err: unknown): string {
   if (err instanceof ApiError) return err.message;
@@ -133,109 +128,112 @@ export function SuppliersPage() {
 
   return (
     <Stack spacing={3}>
-      <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" spacing={2}>
-        <Box>
-          <Typography variant="h5" fontWeight={600}>
-            Proveedores Críticos
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            Registro de selección y evaluación anual de proveedores críticos del OTEC (NCh 2728 —
-            Cláusula 7 / 8.4).
-          </Typography>
-        </Box>
-        <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
-          Nuevo Proveedor
-        </Button>
-      </Stack>
+      <PageHeader
+        title="Proveedores Críticos"
+        clauseTag="Cláusulas 7 / 8.4"
+        subtitle="Registro de criterios de selección y evaluación anual de proveedores críticos del OTEC."
+        actions={
+          <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
+            Nuevo Proveedor
+          </Button>
+        }
+      />
 
-      {suppliersQuery.isLoading && <LinearProgress />}
       {suppliersQuery.isError && (
         <Alert severity="error">
           Error al cargar proveedores: {getErrorMessage(suppliersQuery.error)}
         </Alert>
       )}
 
-      <TableContainer component={Paper} variant="outlined">
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>Proveedor</TableCell>
-              <TableCell>RUT</TableCell>
-              <TableCell>Categoría</TableCell>
-              <TableCell>Crítico</TableCell>
-              <TableCell>Última Nota</TableCell>
-              <TableCell>Próxima Evaluación</TableCell>
-              <TableCell align="right">Acciones</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {!suppliersQuery.isLoading && suppliers.length === 0 ? (
+      {suppliersQuery.isLoading ? (
+        <TableSkeleton rows={3} />
+      ) : (
+        <TableContainer component={Paper} variant="outlined">
+          <Table size="small">
+            <TableHead>
               <TableRow>
-                <TableCell colSpan={7} align="center" sx={{ py: 4 }}>
-                  <Typography variant="body2" color="text.secondary">
-                    No hay proveedores registrados aún.
-                  </Typography>
-                </TableCell>
+                <TableCell>Proveedor</TableCell>
+                <TableCell>RUT</TableCell>
+                <TableCell>Categoría</TableCell>
+                <TableCell>Crítico</TableCell>
+                <TableCell>Última Nota</TableCell>
+                <TableCell>Próxima Evaluación</TableCell>
+                <TableCell align="right">Acciones</TableCell>
               </TableRow>
-            ) : (
-              suppliers.map((s) => {
-                const renewal: SupplierRenewalStatus = s.renewal_status ?? 'vencida';
-                const badge = RENEWAL_META[renewal];
-                return (
-                  <TableRow key={s.id} hover>
-                    <TableCell>
-                      <Typography variant="body2" fontWeight={600}>
-                        {s.name}
-                      </Typography>
-                    </TableCell>
-                    <TableCell>{s.rut}</TableCell>
-                    <TableCell>{s.category || '—'}</TableCell>
-                    <TableCell>
-                      <Chip
-                        size="small"
-                        variant="outlined"
-                        color={s.critical ? 'warning' : 'default'}
-                        label={s.critical ? 'Crítico' : 'Estándar'}
-                      />
-                    </TableCell>
-                    <TableCell>
-                      {typeof s.last_score === 'number' ? `${s.last_score.toFixed(1)} / 5` : '—'}
-                    </TableCell>
-                    <TableCell>
-                      <Stack direction="row" spacing={1} alignItems="center">
-                        <Chip size="small" color={badge.color} label={badge.label} />
-                        {s.next_evaluation_on && (
-                          <Typography variant="caption" color="text.secondary">
-                            {s.next_evaluation_on}
-                          </Typography>
-                        )}
-                      </Stack>
-                    </TableCell>
-                    <TableCell align="right">
-                      <Stack direction="row" spacing={0.5} justifyContent="flex-end">
-                        <Tooltip title="Editar proveedor">
-                          <IconButton size="small" onClick={() => openEdit(s)}>
-                            <EditIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                        <Tooltip title="Evaluar proveedor">
-                          <IconButton
-                            size="small"
-                            color="primary"
-                            onClick={() => setEvalTarget(s)}
-                          >
-                            <RateReviewIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      </Stack>
-                    </TableCell>
-                  </TableRow>
-                );
-              })
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+            </TableHead>
+            <TableBody>
+              {suppliers.length === 0 ? (
+                <TableEmptyRow
+                  colSpan={7}
+                  icon={<BusinessOutlinedIcon fontSize="small" />}
+                  title="Sin proveedores críticos registrados"
+                  description="Registra tus proveedores clave (plataforma LMS, arriendo de salas, impresión o soporte) desde «Nuevo Proveedor»."
+                />
+              ) : (
+                suppliers.map((s) => {
+                  const renewal: SupplierRenewalStatus = s.renewal_status ?? 'vencida';
+                  const badge = SUPPLIER_RENEWAL_DISPLAY[renewal];
+                  return (
+                    <TableRow key={s.id} hover>
+                      <TableCell>
+                        <Typography variant="body2" fontWeight={600}>
+                          {s.name}
+                        </Typography>
+                      </TableCell>
+                      <TableCell sx={monoSx}>{s.rut}</TableCell>
+                      <TableCell>{s.category || '—'}</TableCell>
+                      <TableCell>
+                        <Chip
+                          size="small"
+                          variant={s.critical ? 'filled' : 'outlined'}
+                          color={s.critical ? 'warning' : 'default'}
+                          label={s.critical ? 'Crítico' : 'Estándar'}
+                        />
+                      </TableCell>
+                      <TableCell sx={tabularSx}>
+                        {typeof s.last_score === 'number' ? `${s.last_score.toFixed(1)} / 5` : '—'}
+                      </TableCell>
+                      <TableCell>
+                        <Stack direction="row" spacing={1} alignItems="center">
+                          <Chip size="small" color={badge.color} label={badge.label} />
+                          {s.next_evaluation_on && (
+                            <Typography variant="caption" color="text.secondary" sx={tabularSx}>
+                              {s.next_evaluation_on}
+                            </Typography>
+                          )}
+                        </Stack>
+                      </TableCell>
+                      <TableCell align="right">
+                        <Stack direction="row" spacing={0.5} justifyContent="flex-end">
+                          <Tooltip title="Editar proveedor">
+                            <IconButton
+                              size="small"
+                              aria-label={`Editar proveedor ${s.name}`}
+                              onClick={() => openEdit(s)}
+                            >
+                              <EditOutlinedIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                          <Tooltip title="Evaluar proveedor">
+                            <IconButton
+                              size="small"
+                              color="primary"
+                              aria-label={`Evaluar proveedor ${s.name}`}
+                              onClick={() => setEvalTarget(s)}
+                            >
+                              <RateReviewOutlinedIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        </Stack>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
+              )}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      )}
 
       {/* Create / Edit Supplier Dialog */}
       <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="sm" fullWidth>
@@ -254,6 +252,9 @@ export function SuppliersPage() {
               label="RUT"
               value={rut}
               onChange={(e) => setRut(e.target.value)}
+              onBlur={() => {
+                if (rut.trim().length >= 2) setRut(formatRut(rut));
+              }}
               placeholder="76.123.456-K"
               required
               fullWidth

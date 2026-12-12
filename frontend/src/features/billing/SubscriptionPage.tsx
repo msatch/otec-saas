@@ -6,7 +6,6 @@ import {
   Box,
   Button,
   Chip,
-  CircularProgress,
   Divider,
   LinearProgress,
   List,
@@ -25,22 +24,17 @@ import {
   Typography,
 } from '@mui/material';
 import CheckIcon from '@mui/icons-material/Check';
-import WorkspacePremiumIcon from '@mui/icons-material/WorkspacePremium';
+import WorkspacePremiumOutlinedIcon from '@mui/icons-material/WorkspacePremiumOutlined';
+import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import { api } from '@/api/endpoints';
 import { useTenant } from '@/app/TenantContext';
-import type { AvailablePlan, BillingProvider, PlanStatus, PlanTier } from '@/domain/nch2728';
+import type { AvailablePlan, BillingProvider, PlanTier } from '@/domain/nch2728';
+import { PLAN_STATUS_DISPLAY } from '@/domain/statusLabels';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { SectionSkeleton } from '@/components/ui/LoadingSkeleton';
+import { monoSx, tabularSx, tokens } from '@/theme/tokens';
 import { UpgradePlanDialog, formatClp, formatUf } from './UpgradePlanDialog';
-
-const PLAN_STATUS_META: Record<
-  PlanStatus,
-  { label: string; color: 'info' | 'success' | 'warning' | 'error' | 'default' }
-> = {
-  trialing: { label: 'Prueba', color: 'info' },
-  active: { label: 'Activo', color: 'success' },
-  past_due: { label: 'Pago Pendiente', color: 'warning' },
-  canceled: { label: 'Cancelado', color: 'default' },
-  expired: { label: 'Expirado', color: 'error' },
-};
 
 const PROVIDER_LABELS: Record<BillingProvider, string> = {
   flow: 'Flow.cl',
@@ -149,15 +143,10 @@ export function SubscriptionPage() {
 
   return (
     <Stack spacing={3}>
-      <Box>
-        <Typography variant="h4" fontWeight={600}>
-          Plan y Suscripción
-        </Typography>
-        <Typography variant="body2" color="text.secondary">
-          Administra el plan de tu OTEC, límites de ejecuciones SENCE y pagos mensuales en UF vía
-          Flow.cl o Mercado Pago.
-        </Typography>
-      </Box>
+      <PageHeader
+        title="Plan y Suscripción"
+        subtitle="Administra el plan de tu OTEC, límites de ejecuciones SENCE y pagos mensuales en UF vía Flow.cl o Mercado Pago."
+      />
 
       {checkoutReturn === 'success' && (
         <Alert severity="success">
@@ -167,12 +156,7 @@ export function SubscriptionPage() {
       )}
 
       {subQuery.isLoading ? (
-        <Paper variant="outlined" sx={{ p: 4 }}>
-          <Stack direction="row" spacing={2} alignItems="center">
-            <CircularProgress size={24} />
-            <Typography variant="body2">Cargando estado de suscripción…</Typography>
-          </Stack>
-        </Paper>
+        <SectionSkeleton lines={3} />
       ) : subQuery.isError || !sub ? (
         <Alert severity="error">
           No se pudo cargar la información de suscripción del OTEC. Intenta recargar la página.
@@ -188,6 +172,7 @@ export function SubscriptionPage() {
                     color="inherit"
                     size="small"
                     variant="outlined"
+                    sx={{ borderColor: 'currentColor', flexShrink: 0 }}
                     onClick={() => openUpgrade('base')}
                   >
                     Activar ahora
@@ -202,7 +187,7 @@ export function SubscriptionPage() {
           )}
 
           {/* Current Plan Summary & Usage */}
-          <Paper variant="outlined" sx={{ p: 3 }}>
+          <Paper variant="outlined" sx={{ p: { xs: 2.5, sm: 3 } }}>
             <Stack spacing={2.5}>
               <Stack
                 direction={{ xs: 'column', md: 'row' }}
@@ -211,15 +196,15 @@ export function SubscriptionPage() {
                 spacing={2}
               >
                 <Stack spacing={0.5}>
-                  <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap">
-                    <WorkspacePremiumIcon color="primary" />
+                  <Stack direction="row" spacing={1.25} alignItems="center" flexWrap="wrap" useFlexGap>
+                    <WorkspacePremiumOutlinedIcon color="primary" />
                     <Typography variant="h5" fontWeight={700}>
                       {sub.plan_name}
                     </Typography>
                     <Chip
                       size="small"
-                      label={PLAN_STATUS_META[sub.plan_status].label}
-                      color={PLAN_STATUS_META[sub.plan_status].color}
+                      label={PLAN_STATUS_DISPLAY[sub.plan_status].label}
+                      color={PLAN_STATUS_DISPLAY[sub.plan_status].color}
                     />
                     {sub.billing_provider && (
                       <Chip
@@ -229,7 +214,7 @@ export function SubscriptionPage() {
                       />
                     )}
                   </Stack>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" color="text.secondary" sx={tabularSx}>
                     {sub.plan === 'trial'
                       ? `Período de prueba: ${sub.trial_days_remaining} días restantes (vence el ${formatDate(sub.trial_ends_at)}).`
                       : sub.current_period_end
@@ -238,11 +223,11 @@ export function SubscriptionPage() {
                   </Typography>
                 </Stack>
 
-                <Stack alignItems={{ xs: 'flex-start', md: 'flex-end' }} spacing={0.5}>
-                  <Typography variant="h5" fontWeight={700}>
+                <Stack alignItems={{ xs: 'flex-start', md: 'flex-end' }} spacing={0.25}>
+                  <Typography variant="h4" sx={tabularSx}>
                     {sub.price_uf === 0 ? 'Gratis (14 días)' : formatUf(sub.price_uf)}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" color="text.secondary" sx={tabularSx}>
                     {sub.price_uf === 0
                       ? 'Sin tarjeta de crédito'
                       : `≈ ${formatClp(sub.estimated_clp)} / mes (UF = ${formatClp(sub.uf_clp_rate)})`}
@@ -262,10 +247,10 @@ export function SubscriptionPage() {
               >
                 <Box>
                   <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.75 }}>
-                    <Typography variant="subtitle2" fontWeight={600}>
+                    <Typography variant="subtitle2">
                       Ejecuciones de cursos ({sub.plan === 'trial' ? 'en prueba' : 'año actual'})
                     </Typography>
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="body2" fontWeight={600} sx={tabularSx}>
                       {sub.usage.course_runs_limit != null
                         ? `${sub.usage.course_runs_used} / ${sub.usage.course_runs_limit} cursos`
                         : `${sub.usage.course_runs_used} cursos (Ilimitado)`}
@@ -282,24 +267,21 @@ export function SubscriptionPage() {
                             ? 'warning'
                             : 'primary'
                       }
-                      sx={{ height: 8, borderRadius: 1 }}
                     />
                   ) : (
                     <LinearProgress
                       variant="determinate"
                       value={100}
                       color="success"
-                      sx={{ height: 8, borderRadius: 1, opacity: 0.35 }}
+                      sx={{ opacity: 0.45 }}
                     />
                   )}
                 </Box>
 
                 <Box>
                   <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.75 }}>
-                    <Typography variant="subtitle2" fontWeight={600}>
-                      Usuarios internos del OTEC
-                    </Typography>
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="subtitle2">Usuarios internos del OTEC</Typography>
+                    <Typography variant="body2" fontWeight={600} sx={tabularSx}>
                       {sub.usage.users_used} / {sub.usage.users_limit} usuarios
                     </Typography>
                   </Stack>
@@ -307,7 +289,6 @@ export function SubscriptionPage() {
                     variant="determinate"
                     value={userUsagePct}
                     color={userUsagePct >= 100 ? 'warning' : 'primary'}
-                    sx={{ height: 8, borderRadius: 1 }}
                   />
                 </Box>
               </Box>
@@ -316,7 +297,7 @@ export function SubscriptionPage() {
 
           {/* Plan Comparison Cards */}
           <Box>
-            <Typography variant="h6" fontWeight={600} gutterBottom>
+            <Typography variant="h6" sx={{ mb: 1.5 }}>
               Planes Disponibles (NCh 2728:2015)
             </Typography>
             <Box
@@ -340,8 +321,8 @@ export function SubscriptionPage() {
                       display: 'flex',
                       flexDirection: 'column',
                       justifyContent: 'space-between',
-                      borderColor: isCurrent ? 'primary.main' : 'divider',
-                      borderWidth: isCurrent ? 2 : 1,
+                      borderColor: isCurrent ? tokens.colors.brand.main : tokens.colors.border,
+                      bgcolor: isCurrent ? '#FCFDFE' : tokens.colors.surface,
                     }}
                   >
                     <Box>
@@ -351,16 +332,19 @@ export function SubscriptionPage() {
                         alignItems="center"
                         sx={{ mb: 1 }}
                       >
-                        <Typography variant="h6" fontWeight={700}>
-                          {planItem.name}
-                        </Typography>
+                        <Typography variant="h6">{planItem.name}</Typography>
                         {isCurrent && <Chip size="small" label="Plan actual" color="primary" />}
                       </Stack>
 
-                      <Typography variant="h5" fontWeight={700} color="primary">
+                      <Typography variant="h4" color="primary" sx={tabularSx}>
                         {planItem.price_uf === 0 ? '0 UF' : formatUf(planItem.price_uf)}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 2 }}>
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        display="block"
+                        sx={{ ...tabularSx, mb: 2, mt: 0.25 }}
+                      >
                         {planItem.price_uf === 0
                           ? 'Prueba 14 días / hasta 2 cursos'
                           : `≈ ${formatClp(planItem.estimated_clp)} / mes`}
@@ -368,11 +352,14 @@ export function SubscriptionPage() {
 
                       <List dense disablePadding>
                         {planItem.highlights.map((hl) => (
-                          <ListItem key={hl} disableGutters sx={{ py: 0.4 }}>
-                            <ListItemIcon sx={{ minWidth: 28 }}>
+                          <ListItem key={hl} disableGutters sx={{ py: 0.4, alignItems: 'flex-start' }}>
+                            <ListItemIcon sx={{ minWidth: 26, mt: 0.35 }}>
                               <CheckIcon fontSize="small" color="success" />
                             </ListItemIcon>
-                            <ListItemText primary={hl} primaryTypographyProps={{ variant: 'body2' }} />
+                            <ListItemText
+                              primary={hl}
+                              primaryTypographyProps={{ variant: 'body2' }}
+                            />
                           </ListItem>
                         ))}
                       </List>
@@ -389,15 +376,11 @@ export function SubscriptionPage() {
                         >
                           <span>
                             <Button
-                              variant={
-                                isCurrent && !sub.is_blocked
-                                  ? 'outlined'
-                                  : planItem.plan === 'pro'
-                                    ? 'contained'
-                                    : 'contained'
-                              }
+                              variant={isCurrent && !sub.is_blocked ? 'outlined' : 'contained'}
                               fullWidth
-                              disabled={!canManageBilling || (isCurrent && sub.plan_status === 'active')}
+                              disabled={
+                                !canManageBilling || (isCurrent && sub.plan_status === 'active')
+                              }
                               onClick={() => openUpgrade(targetPaidPlan)}
                             >
                               {isCurrent && sub.plan_status === 'active'
@@ -421,15 +404,18 @@ export function SubscriptionPage() {
           </Box>
 
           {/* Recent Billing Events */}
-          <Paper variant="outlined" sx={{ p: 3 }}>
-            <Typography variant="h6" fontWeight={600} gutterBottom>
-              Historial de Eventos de Facturación
-            </Typography>
+          <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
+            <Box sx={{ px: { xs: 2.5, sm: 3 }, py: 2 }}>
+              <Typography variant="h6">Historial de Eventos de Facturación</Typography>
+            </Box>
+            <Divider />
             {sub.recent_events.length === 0 ? (
-              <Alert severity="info">
-                Aún no se registran cobros ni notificaciones de Flow.cl o Mercado Pago para este
-                OTEC.
-              </Alert>
+              <EmptyState
+                icon={<ReceiptLongOutlinedIcon fontSize="small" />}
+                title="Sin cobros ni eventos de facturación registrados"
+                description="Cuando actives o renueves tu plan vía Flow.cl o Mercado Pago, cada comprobante quedará registrado aquí."
+                compact
+              />
             ) : (
               <TableContainer>
                 <Table size="small">
@@ -452,14 +438,16 @@ export function SubscriptionPage() {
                       };
                       const statusMeta = EVENT_STATUS_META[ev.status];
                       return (
-                        <TableRow key={ev.id}>
-                          <TableCell>{new Date(ev.received_at).toLocaleString('es-CL')}</TableCell>
+                        <TableRow key={ev.id} hover>
+                          <TableCell sx={tabularSx}>
+                            {new Date(ev.received_at).toLocaleString('es-CL')}
+                          </TableCell>
                           <TableCell>{PROVIDER_LABELS[ev.provider]}</TableCell>
-                          <TableCell sx={{ fontFamily: 'monospace', fontSize: 12 }}>
+                          <TableCell sx={{ ...monoSx, fontSize: '0.75rem' }}>
                             {ev.event_type}
                           </TableCell>
                           <TableCell>{ev.plan ? planLabel[ev.plan] : '—'}</TableCell>
-                          <TableCell>
+                          <TableCell sx={tabularSx}>
                             {ev.amount_clp != null
                               ? formatClp(ev.amount_clp)
                               : ev.amount_uf != null
