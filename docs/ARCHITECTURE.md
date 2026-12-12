@@ -76,7 +76,7 @@ Prefix `/otec-aldia/${stage}/`:
 | `db/username` | String | CDK `DataConstruct` | `otec_app` (non-owner `NOBYPASSRLS` runtime role) |
 | `db/password` | SecureString | `scripts/seed-ssm.{sh,ps1}` | Password for runtime role `otec_app` |
 | `db/admin-username` | String | CDK `DataConstruct` | `otec_admin` (RDS master & migrations only) |
-| `db/admin-password` | SecureString | `scripts/seed-ssm.{sh,ps1}` | Password for `otec_admin` |
+| `db/admin-password` | SecureString | `scripts/seed-ssm.{sh,ps1}` | Optional separate password for `otec_admin` (`migrate.mjs` falls back to `db/password`; RDS uses `db/password`) |
 | `dynamodb/table-name` | String | CDK `DataConstruct` | `otec-aldia-${stage}-core` |
 | `s3/evidence-bucket` | String | CDK `DataConstruct` | `otec-aldia-${stage}-evidence-${account}-${region}` |
 | `s3/frontend-bucket` | String | CDK `FrontendConstruct` | Frontend SPA bucket |

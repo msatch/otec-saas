@@ -56,7 +56,7 @@ export class DataConstruct extends Construct {
       databaseName: 'otec_aldia',
       credentials: rds.Credentials.fromPassword(
         'otec_admin',
-        cdk.SecretValue.ssmSecure(`${sp}/db/admin-password`),
+        cdk.SecretValue.ssmSecure(`${sp}/db/password`),
       ),
       storageType: rds.StorageType.GP3,
       allocatedStorage: 20,

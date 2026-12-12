@@ -551,7 +551,7 @@ mod tests {
 
     use super::*;
     use crate::domain::billing::hmac_sha256_hex;
-    use crate::domain::entities::BillingEventRecord;
+    use crate::domain::entities::{BillingEventRecord, SubscriptionRecord};
     use crate::domain::tenant::Role;
 
     struct FakeBillingRepo {

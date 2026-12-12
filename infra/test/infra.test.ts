@@ -33,6 +33,8 @@ test('data: RDS t4g.micro postgres 16 gp3 + port 5432 SG', () => {
     StorageEncrypted: true,
     BackupRetentionPeriod: 7,
     DeletionProtection: true,
+    MasterUsername: 'otec_admin',
+    MasterUserPassword: '{{resolve:ssm-secure:/otec-aldia/prod/db/password}}',
   });
   template.hasResourceProperties('AWS::RDS::DBParameterGroup', { Parameters: { 'rds.force_ssl': '1' } });
   template.hasResourceProperties('AWS::EC2::SecurityGroup', {

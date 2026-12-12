@@ -50,7 +50,6 @@ async fn dispatch_lambda_event(
         lambda_http::Body::Empty => axum::body::Body::empty(),
         lambda_http::Body::Text(s) => axum::body::Body::from(s),
         lambda_http::Body::Binary(b) => axum::body::Body::from(b),
-        _ => axum::body::Body::empty(),
     };
     let axum_req = axum::http::Request::from_parts(parts, axum_body);
     let axum_res = router.oneshot(axum_req).await?;
