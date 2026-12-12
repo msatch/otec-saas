@@ -9,18 +9,19 @@ use uuid::Uuid;
 use crate::domain::audit::AuditEvent;
 use crate::domain::billing::PlanAction;
 use crate::domain::entities::{
-    AuditRoom, BillingEventRecord, BulkParticipantRow, CompleteOnboardingInput,
-    ConsultantLinkedOrg, Course, CourseRun, CreateAuditRoomInput, CreateCapaInput,
-    CreateCourseRunInput, CreateEvaluationInput, CreateInternalAuditInput, CreateRelatorInput,
-    CreateSgcDocumentInput, CreateSupplierInput, Evaluation, InternalAudit, KpiSummary, ListQuery,
-    ManagementReview, NewCourse, NewSelfAssessmentLead, NonConformity, Organization,
-    OrganizationProfile, Participant, QualityObjective, ReadinessReport, RecordBillingMutation,
-    Relator, SelfAssessmentLeadRecord, SgcDocument, SubmitComplaintInput, SubscriptionRecord,
-    Supplier, TokenRecord, UpdateCapaInput, UpdateCourseInput, UpdateCourseRunInput,
-    UpdateInternalAuditInput, UpdateManagementReviewInput, UpdateOrganizationInput,
-    UpdateParticipantInput, UpdateQualityObjectiveInput, UpdateRelatorInput,
-    UpdateSgcDocumentInput, UpdateSupplierInput,
+    AuditRoom, AuthenticatedUserProfile, BillingEventRecord, BulkParticipantRow,
+    CompleteOnboardingInput, ConsultantLinkedOrg, Course, CourseRun, CreateAuditRoomInput,
+    CreateCapaInput, CreateCourseRunInput, CreateEvaluationInput, CreateInternalAuditInput,
+    CreateRelatorInput, CreateSgcDocumentInput, CreateSupplierInput, Evaluation, InternalAudit,
+    KpiSummary, ListQuery, ManagementReview, NewCourse, NewSelfAssessmentLead, NonConformity,
+    Organization, OrganizationProfile, Participant, QualityObjective, ReadinessReport,
+    RecordBillingMutation, Relator, SelfAssessmentLeadRecord, SgcDocument, SubmitComplaintInput,
+    SubscriptionRecord, Supplier, TokenRecord, UpdateCapaInput, UpdateCourseInput,
+    UpdateCourseRunInput, UpdateInternalAuditInput, UpdateManagementReviewInput,
+    UpdateOrganizationInput, UpdateParticipantInput, UpdateQualityObjectiveInput,
+    UpdateRelatorInput, UpdateSgcDocumentInput, UpdateSupplierInput,
 };
+use crate::domain::jwt::{GoogleIdClaims, GoogleJwks};
 use crate::domain::readiness::ReadinessInput;
 use crate::domain::tenant::{Role, TenantContext};
 
@@ -33,6 +34,8 @@ pub enum PortError {
     Conflict(String),
     #[error("validation: {0}")]
     Validation(String),
+    #[error("unauthorized")]
+    Unauthorized,
     #[error("forbidden")]
     Forbidden,
     #[error("invalid pin")]
@@ -483,4 +486,30 @@ pub trait ReminderRepository: Send + Sync {
         organization_id: Uuid,
         today: NaiveDate,
     ) -> PortResult<OrgReminderSnapshot>;
+}
+
+/// Fetches and caches Google's public OAuth 2.0 / OIDC JWK Set (`https://www.googleapis.com/oauth2/v3/certs`).
+#[async_trait]
+pub trait GoogleJwksProvider: Send + Sync {
+    async fn fetch_jwks(&self, force_refresh: bool) -> PortResult<GoogleJwks>;
+}
+
+/// PostgreSQL persistence for Google OAuth 2.0 users, auto-linked memberships, and trial OTEC creation.
+#[async_trait]
+pub trait AuthRepository: Send + Sync {
+    async fn authenticate_google_user(
+        &self,
+        claims: &GoogleIdClaims,
+    ) -> PortResult<AuthenticatedUserProfile>;
+    async fn get_user_by_id(&self, user_id: Uuid) -> PortResult<Option<AuthenticatedUserProfile>>;
+    async fn list_user_organizations(&self, user_id: Uuid) -> PortResult<Vec<Organization>>;
+    async fn bootstrap_organization(
+        &self,
+        user_id: Uuid,
+        slug: &str,
+        legal_name: &str,
+        brand_name: Option<&str>,
+        rut: &str,
+        sence_code: Option<&str>,
+    ) -> PortResult<Organization>;
 }

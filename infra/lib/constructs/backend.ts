@@ -107,7 +107,7 @@ export class BackendConstruct extends Construct {
       corsPreflight: {
         allowOrigins: config.corsAllowedOrigins,
         allowMethods: [apigw.CorsHttpMethod.ANY],
-        allowHeaders: ['authorization', 'content-type', 'x-organization-id', 'idempotency-key'],
+        allowHeaders: ['authorization', 'content-type', 'x-organization-id', 'idempotency-key', 'x-requested-with'],
         maxAge: cdk.Duration.hours(1),
       },
       defaultIntegration: new integrations.HttpLambdaIntegration('LambdaIntegration', this.function),

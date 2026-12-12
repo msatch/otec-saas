@@ -42,13 +42,63 @@ export class FrontendConstruct extends Construct {
       ),
     });
 
+    const securityHeadersPolicy = new cloudfront.ResponseHeadersPolicy(this, 'SecurityHeaders', {
+      responseHeadersPolicyName: `${prefix(config.stage)}-security-headers`,
+      comment: 'Security headers for OTEC Al Dia SPA + Google Identity Services (COOP, CSP, FedCM)',
+      securityHeadersBehavior: {
+        contentSecurityPolicy: {
+          contentSecurityPolicy: [
+            "default-src 'self'",
+            "script-src 'self' https://accounts.google.com/gsi/client",
+            "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
+            "frame-src 'self' https://accounts.google.com/gsi/",
+            "connect-src 'self' https://accounts.google.com/gsi/ https://*.amazonaws.com",
+            "img-src 'self' data: blob: https://*.googleusercontent.com https://*.amazonaws.com",
+            "font-src 'self' data:",
+            "frame-ancestors 'self'",
+            "base-uri 'self'",
+            "form-action 'self' https://accounts.google.com",
+          ].join('; '),
+          override: true,
+        },
+        strictTransportSecurity: {
+          accessControlMaxAge: cdk.Duration.days(365),
+          includeSubdomains: true,
+          override: true,
+        },
+        contentTypeOptions: { override: true },
+        frameOptions: {
+          frameOption: cloudfront.HeadersFrameOption.SAMEORIGIN,
+          override: true,
+        },
+        referrerPolicy: {
+          referrerPolicy: cloudfront.HeadersReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN,
+          override: true,
+        },
+      },
+      customHeadersBehavior: {
+        customHeaders: [
+          {
+            header: 'Cross-Origin-Opener-Policy',
+            value: 'same-origin-allow-popups',
+            override: true,
+          },
+          {
+            header: 'Permissions-Policy',
+            value: 'identity-credentials-get=(self "https://accounts.google.com")',
+            override: true,
+          },
+        ],
+      },
+    });
+
     this.distribution = new cloudfront.Distribution(this, 'Cdn', {
       comment: `${prefix(config.stage)} frontend`,
       defaultRootObject: 'index.html',
       defaultBehavior: {
         origin: origins.S3BucketOrigin.withOriginAccessControl(this.bucket),
         viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-        responseHeadersPolicy: cloudfront.ResponseHeadersPolicy.SECURITY_HEADERS,
+        responseHeadersPolicy: securityHeadersPolicy,
         functionAssociations: [
           {
             function: spaRewriteFn,

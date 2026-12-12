@@ -75,6 +75,14 @@ test('data: SSM parameters including otec_app separation and Phase 6 billing', (
     Name: '/otec-aldia/prod/billing/uf-clp-rate',
     Value: '38500',
   });
+  template.hasResourceProperties('AWS::SSM::Parameter', {
+    Name: '/otec-aldia/prod/auth/jwt-issuer',
+    Value: 'https://otec-aldia-prod.internal',
+  });
+  template.hasResourceProperties('AWS::SSM::Parameter', {
+    Name: '/otec-aldia/prod/auth/jwt-audience',
+    Value: 'otec-aldia-prod-web',
+  });
 });
 
 test('backend: lambda arm64 provided.al2023 + LogGroup + HTTP API CORS + EventBridge Scheduler', () => {
@@ -92,7 +100,13 @@ test('backend: lambda arm64 provided.al2023 + LogGroup + HTTP API CORS + EventBr
   template.hasResourceProperties('AWS::ApiGatewayV2::Api', {
     ProtocolType: 'HTTP',
     CorsConfiguration: Match.objectLike({
-      AllowHeaders: Match.arrayWith(['authorization', 'content-type', 'x-organization-id', 'idempotency-key']),
+      AllowHeaders: Match.arrayWith([
+        'authorization',
+        'content-type',
+        'x-organization-id',
+        'idempotency-key',
+        'x-requested-with',
+      ]),
     }),
   });
   template.hasResourceProperties('AWS::Scheduler::Schedule', {
@@ -130,6 +144,27 @@ test('frontend: CloudFront OAC, SPA function, no global errorResponses, and /api
   });
   template.hasResourceProperties('AWS::SSM::Parameter', { Name: '/otec-aldia/prod/cloudfront/distribution-id' });
   template.hasResourceProperties('AWS::SSM::Parameter', { Name: '/otec-aldia/prod/app/public-base-url' });
+  template.hasResourceProperties('AWS::CloudFront::ResponseHeadersPolicy', {
+    ResponseHeadersPolicyConfig: Match.objectLike({
+      SecurityHeadersConfig: Match.objectLike({
+        ContentSecurityPolicy: Match.objectLike({
+          ContentSecurityPolicy: Match.stringLikeRegexp('https://accounts\\.google\\.com/gsi/client'),
+        }),
+      }),
+      CustomHeadersConfig: {
+        Items: Match.arrayWith([
+          Match.objectLike({
+            Header: 'Cross-Origin-Opener-Policy',
+            Value: 'same-origin-allow-popups',
+          }),
+          Match.objectLike({
+            Header: 'Permissions-Policy',
+            Value: 'identity-credentials-get=(self "https://accounts.google.com")',
+          }),
+        ]),
+      },
+    }),
+  });
 });
 
 test('cicd: OIDC role scoped to repo, supports existingOidcProviderArn (context & env), vpcIsolated, and includeCicdOidc=false', () => {

@@ -27,6 +27,8 @@ pub struct AppConfig {
     pub jwt_issuer: String,
     pub jwt_audience: String,
     pub jwt_secret: String,
+    pub google_client_id: String,
+    pub google_allowed_hd: String,
     /// Header-based dev auth. Refused when `environment` is production.
     pub dev_auth: bool,
     pub flow_api_key: String,
@@ -47,6 +49,8 @@ impl fmt::Debug for AppConfig {
             .field("dynamodb_table_name", &self.dynamodb_table_name)
             .field("evidence_bucket", &self.evidence_bucket)
             .field("jwt_secret", &"<redacted>")
+            .field("google_client_id", &self.google_client_id)
+            .field("google_allowed_hd", &self.google_allowed_hd)
             .field("flow_api_key", &"<redacted>")
             .field("flow_secret_key", &"<redacted>")
             .field("mercado_pago_access_token", &"<redacted>")
@@ -71,8 +75,10 @@ const ENV_KEYS: [(&str, &str); 11] = [
     ("auth/jwt-audience", "AUTH_JWT_AUDIENCE"),
 ];
 
-const OPTIONAL_ENV_KEYS: [(&str, &str); 7] = [
+const OPTIONAL_ENV_KEYS: [(&str, &str); 9] = [
     ("auth/jwt-secret", "AUTH_JWT_SECRET"),
+    ("auth/google-client-id", "GOOGLE_CLIENT_ID"),
+    ("auth/google-allowed-hd", "GOOGLE_ALLOWED_HD"),
     ("billing/flow-api-key", "FLOW_API_KEY"),
     ("billing/flow-secret-key", "FLOW_SECRET_KEY"),
     (
@@ -161,6 +167,8 @@ impl AppConfig {
             jwt_issuer: req(p, "auth/jwt-issuer")?,
             jwt_audience: req(p, "auth/jwt-audience")?,
             jwt_secret: opt(p, "auth/jwt-secret", ""),
+            google_client_id: opt(p, "auth/google-client-id", ""),
+            google_allowed_hd: opt(p, "auth/google-allowed-hd", ""),
             dev_auth,
             flow_api_key: opt(p, "billing/flow-api-key", ""),
             flow_secret_key: opt(p, "billing/flow-secret-key", ""),

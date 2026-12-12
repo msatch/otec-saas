@@ -7,6 +7,8 @@ param(
   [string]$JwtIssuer = '',
   [string]$JwtAudience = '',
   [string]$JwtSecret = '',
+  [string]$GoogleClientId = '',
+  [string]$GoogleAllowedHd = '',
   [string]$FlowApiKey = '',
   [string]$FlowSecretKey = '',
   [string]$MpAccessToken = '',
@@ -47,6 +49,8 @@ Put-Param "$p/billing/mercado-pago-webhook-secret" 'SecureString' $(if ($MpWebho
 
 # JWT HS256 secret SecureString.
 Put-Param "$p/auth/jwt-secret" 'SecureString' $(if ($JwtSecret) { $JwtSecret } else { New-RandomSecret 32 })
+if ($GoogleClientId) { Put-Param "$p/auth/google-client-id" 'String' $GoogleClientId }
+if ($GoogleAllowedHd) { Put-Param "$p/auth/google-allowed-hd" 'String' $GoogleAllowedHd }
 
 # auth/jwt-issuer and auth/jwt-audience are created by CDK DataConstruct; only update when explicitly provided.
 if ($JwtIssuer) { Put-Param "$p/auth/jwt-issuer" 'String' $JwtIssuer }

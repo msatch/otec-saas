@@ -3,7 +3,9 @@
 use std::sync::Arc;
 
 use crate::adapters::dynamodb::DynamoStore;
+use crate::adapters::google_oidc::HttpGoogleJwksProvider;
 use crate::adapters::pg_audit_room::PgAuditRoomRepository;
+use crate::adapters::pg_auth::PgAuthRepository;
 use crate::adapters::pg_billing::PgBillingRepository;
 use crate::adapters::pg_capa::PgCapaRepository;
 use crate::adapters::pg_consultant::PgConsultantRepository;
@@ -16,6 +18,7 @@ use crate::adapters::pg_surveys::PgSurveyRepository;
 use crate::adapters::postgres::{connect_lazy, PgRepository};
 use crate::adapters::s3::S3Evidence;
 use crate::application::audit_room::AuditRoomService;
+use crate::application::auth::{AuthConfig, AuthService};
 use crate::application::billing::{BillingConfig, BillingService};
 use crate::application::capa::CapaService;
 use crate::application::consultant::ConsultantService;
@@ -31,6 +34,7 @@ use crate::config::AppConfig;
 pub struct AppState {
     pub config: AppConfig,
     pub health: HealthService,
+    pub auth: Arc<AuthService>,
     pub audit: Arc<AuditTrailService>,
     pub evidence: EvidenceService,
     pub organizations: OrganizationService,
@@ -68,7 +72,18 @@ pub async fn build_state(config: AppConfig) -> Arc<AppState> {
     let pg_consultant = Arc::new(PgConsultantRepository::new(pool.clone()));
     let pg_self_assessment = Arc::new(PgSelfAssessmentRepository::new(pool.clone()));
     let pg_reminders = Arc::new(PgReminderRepository::new(pool.clone()));
+    let pg_auth = Arc::new(PgAuthRepository::new(pool.clone()));
+    let google_jwks = Arc::new(HttpGoogleJwksProvider::new());
     let audit = Arc::new(AuditTrailService::new(dynamo.clone()));
+    let auth = Arc::new(AuthService::new(
+        pg_auth,
+        google_jwks,
+        dynamo.clone(),
+        dynamo.clone(),
+        dynamo.clone(),
+        audit.clone(),
+        AuthConfig::from(&config),
+    ));
 
     let billing = Arc::new(BillingService::new(
         pg_billing,
@@ -139,6 +154,7 @@ pub async fn build_state(config: AppConfig) -> Arc<AppState> {
 
     Arc::new(AppState {
         health: HealthService::new(pool, config.environment.clone()),
+        auth,
         evidence: EvidenceService::new(s3),
         organizations: OrganizationService::new(pg),
         audit,

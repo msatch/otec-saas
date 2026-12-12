@@ -155,7 +155,15 @@ impl TokenStore for DynamoStore {
         if let Some(exp) = record.expires_at {
             req = req.item("expires_at", AttributeValue::N(exp.timestamp().to_string()));
         }
-        req.send().await.map_err(unavailable)?;
+        req.send().await.map_err(|e| {
+            if e.as_service_error()
+                .is_some_and(|se| se.is_conditional_check_failed_exception())
+            {
+                PortError::Conflict("token already exists".to_owned())
+            } else {
+                unavailable(e)
+            }
+        })?;
         Ok(())
     }
 

@@ -93,6 +93,39 @@ export interface RequestOptions {
   baseUrl?: string;
   /** Skip attaching auth/tenant headers (for public zero-login endpoints). */
   public?: boolean;
+  /** Internal guard to prevent recursive refresh retries. */
+  _retriedAfterRefresh?: boolean;
+}
+
+let refreshInFlight: Promise<boolean> | null = null;
+
+async function tryRefreshSessionCookie(): Promise<boolean> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    try {
+      const headers: Record<string, string> = {
+        Accept: 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      };
+      if (auth.organizationId) headers['X-Organization-Id'] = auth.organizationId;
+      const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+        method: 'POST',
+        headers,
+        credentials: 'include',
+      });
+      return res.ok;
+    } catch {
+      return false;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+  return refreshInFlight;
+}
+
+function shouldAttemptAutoRefresh(path: string, opts: RequestOptions, status: number): boolean {
+  if (status !== 401 || opts.public || opts._retriedAfterRefresh) return false;
+  return !path.startsWith('/auth/');
 }
 
 export async function apiRequest<T>(path: string, opts: RequestOptions = {}): Promise<T> {
@@ -108,6 +141,7 @@ export async function apiRequest<T>(path: string, opts: RequestOptions = {}): Pr
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
   if (!opts.public) {
+    headers['X-Requested-With'] = 'XMLHttpRequest';
     if (auth.token) headers.Authorization = `Bearer ${auth.token}`;
     if (auth.organizationId) headers['X-Organization-Id'] = auth.organizationId;
   }
@@ -115,9 +149,17 @@ export async function apiRequest<T>(path: string, opts: RequestOptions = {}): Pr
   const res = await fetch(url, {
     method: opts.method ?? 'GET',
     headers,
+    credentials: opts.public ? 'same-origin' : 'include',
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     signal: opts.signal,
   });
+
+  if (shouldAttemptAutoRefresh(path, opts, res.status)) {
+    const refreshed = await tryRefreshSessionCookie();
+    if (refreshed) {
+      return apiRequest<T>(path, { ...opts, _retriedAfterRefresh: true });
+    }
+  }
 
   if (!res.ok) {
     let parsed: Partial<ApiErrorBody> | undefined;
@@ -174,6 +216,7 @@ export async function apiBlob(path: string, opts: RequestOptions = {}): Promise<
 
   const headers: Record<string, string> = {};
   if (!opts.public) {
+    headers['X-Requested-With'] = 'XMLHttpRequest';
     if (auth.token) headers.Authorization = `Bearer ${auth.token}`;
     if (auth.organizationId) headers['X-Organization-Id'] = auth.organizationId;
   }
@@ -181,8 +224,16 @@ export async function apiBlob(path: string, opts: RequestOptions = {}): Promise<
   const res = await fetch(url, {
     method: opts.method ?? 'GET',
     headers,
+    credentials: opts.public ? 'same-origin' : 'include',
     signal: opts.signal,
   });
+
+  if (shouldAttemptAutoRefresh(path, opts, res.status)) {
+    const refreshed = await tryRefreshSessionCookie();
+    if (refreshed) {
+      return apiBlob(path, { ...opts, _retriedAfterRefresh: true });
+    }
+  }
 
   if (!res.ok) {
     let parsed: Partial<ApiErrorBody> | undefined;

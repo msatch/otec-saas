@@ -1016,3 +1016,41 @@ export interface SelfAssessmentResult {
   report_pdf_url: string;
   created_at: string;
 }
+
+// ---------------------------------------------------------------------------
+// Authentication: Google OAuth 2.0 / OIDC + BFF JWT Session
+// ---------------------------------------------------------------------------
+
+export interface AuthenticatedUserProfile {
+  id: string;
+  email: string;
+  full_name?: string | null;
+  avatar_url?: string | null;
+  hosted_domain?: string | null;
+}
+
+export interface AuthNonceResponse {
+  nonce: string;
+  google_client_id: string;
+  dev_auth_enabled: boolean;
+}
+
+export interface GoogleLoginInput {
+  credential: string;
+  g_csrf_token?: string;
+}
+
+export interface BootstrapOrganizationInput {
+  legal_name: string;
+  brand_name?: string | null;
+  rut: string;
+  sence_code?: string | null;
+}
+
+export interface AuthSessionResponse {
+  user: AuthenticatedUserProfile;
+  organizations: OrganizationSummary[];
+  active_organization_id: string | null;
+  needs_organization_setup: boolean;
+  expires_in_seconds: number;
+}

@@ -1,4 +1,5 @@
 pub mod audit_room;
+pub mod auth;
 pub mod billing;
 pub mod capa;
 pub mod consultant;
@@ -94,7 +95,9 @@ fn cors(origins: &[String]) -> CorsLayer {
             header::CONTENT_TYPE,
             HeaderName::from_static("x-organization-id"),
             HeaderName::from_static("idempotency-key"),
+            HeaderName::from_static("x-requested-with"),
         ])
+        .allow_credentials(true)
 }
 
 pub fn router(state: Arc<AppState>) -> Router {
@@ -105,6 +108,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/nch2728/clauses", get(clauses))
         .route("/api/v1/organizations", get(organizations))
         .route("/api/v1/evidence/presign", post(presign))
+        .merge(auth::router())
         .merge(sgc::router())
         .merge(courses::router())
         .merge(relators::router())

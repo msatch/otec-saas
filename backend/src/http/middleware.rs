@@ -1,30 +1,69 @@
-//! Tenant auth extractor.
+//! Tenant & user auth extractors.
 //!
-//! Production path: `Authorization: Bearer <JWT>` verified cryptographically via HS256 against
-//! `auth/jwt-secret`, `auth/jwt-issuer`, and `auth/jwt-audience` (fail closed if unset/invalid),
-//! followed by authoritative membership verification in PostgreSQL (`memberships`).
-//! Dev path: `DEV_AUTH=1` (never in prod) accepts `X-Organization-Id` (preferred, validated
-//! against `memberships`) or legacy `x-dev-org-id` fallback alongside `x-dev-user-id` / `x-dev-role`.
+//! Production paths:
+//! 1. `Authorization: Bearer <JWT>` (API clients / automated tests) OR
+//! 2. `otec_access_token` `HttpOnly; Secure; SameSite=Lax` cookie (BFF browser sessions, with
+//!    Origin + custom-header CSRF enforcement on state-changing HTTP methods).
+//!
+//! Every JWT is verified cryptographically via constant-time HS256 against `auth/jwt-secret`,
+//! `auth/jwt-issuer`, and `auth/jwt-audience`, checked against logout `jti` revocation in
+//! DynamoDB, and (for `Tenant`) verified against PostgreSQL `memberships`.
+//!
+//! Dev path: `DEV_AUTH=1` (refused in prod) accepts `X-Organization-Id` / `x-dev-org-id` + `x-dev-user-id`.
 
 use std::sync::Arc;
 
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
+use axum::http::{HeaderMap, Method};
 use chrono::Utc;
 use uuid::Uuid;
 
 use super::error::ApiError;
 use crate::app::AppState;
-use crate::domain::jwt::verify_hs256_jwt;
+use crate::config::AppConfig;
+use crate::domain::jwt::{verify_hs256_jwt, JwtClaims};
 use crate::domain::tenant::{Role, TenantContext};
 
+pub const ACCESS_COOKIE_NAME: &str = "otec_access_token";
+pub const REFRESH_COOKIE_NAME: &str = "otec_refresh_token";
+pub const NONCE_COOKIE_NAME: &str = "otec_oauth_nonce";
+
 pub struct Tenant(pub TenantContext);
+
+/// User-level authentication extractor (does not require an active organization yet, e.g. `/auth/me`
+/// or `/auth/bootstrap-organization` for first-time Google logins).
+#[derive(Debug, Clone)]
+pub struct AuthenticatedUser {
+    pub user_id: Uuid,
+    pub requested_org_id: Option<Uuid>,
+    pub claims_org_id: Option<Uuid>,
+    pub jti: Option<String>,
+}
 
 fn header<'a>(parts: &'a Parts, name: &str) -> Option<&'a str> {
     parts.headers.get(name).and_then(|v| v.to_str().ok())
 }
 
-fn parse_requested_org_id(parts: &Parts) -> Result<Option<Uuid>, ApiError> {
+/// Extracts a named cookie value from all `Cookie` headers on the request.
+pub fn extract_cookie(headers: &HeaderMap, name: &str) -> Option<String> {
+    for raw_header in headers.get_all(axum::http::header::COOKIE) {
+        let Ok(raw_str) = raw_header.to_str() else {
+            continue;
+        };
+        for pair in raw_str.split(';') {
+            let mut kv = pair.trim().splitn(2, '=');
+            let k = kv.next().map(str::trim).unwrap_or_default();
+            let v = kv.next().map(str::trim).unwrap_or_default();
+            if k == name && !v.is_empty() {
+                return Some(v.to_owned());
+            }
+        }
+    }
+    None
+}
+
+pub fn parse_requested_org_id(parts: &Parts) -> Result<Option<Uuid>, ApiError> {
     match header(parts, "x-organization-id")
         .map(str::trim)
         .filter(|v| !v.is_empty())
@@ -34,6 +73,92 @@ fn parse_requested_org_id(parts: &Parts) -> Result<Option<Uuid>, ApiError> {
             .map_err(|_| ApiError::BadRequest("Header X-Organization-Id inválido".to_owned())),
         None => Ok(None),
     }
+}
+
+/// Enforces CSRF defenses whenever a state-changing request (`POST`, `PUT`, `PATCH`, `DELETE`)
+/// relies on an `HttpOnly` browser cookie rather than an explicit `Authorization: Bearer` header.
+pub fn enforce_cookie_csrf(parts: &Parts, config: &AppConfig) -> Result<(), ApiError> {
+    let is_safe = matches!(
+        parts.method,
+        Method::GET | Method::HEAD | Method::OPTIONS | Method::TRACE
+    );
+    if is_safe {
+        return Ok(());
+    }
+
+    // 1. Validate `Origin` against allowed origins / public_base_url when provided by the browser.
+    if let Some(origin) = header(parts, "origin")
+        .map(str::trim)
+        .filter(|o| !o.is_empty())
+    {
+        let origin_trimmed = origin.trim_end_matches('/');
+        let public_trimmed = config.public_base_url.trim().trim_end_matches('/');
+        let allowed = origin_trimmed.eq_ignore_ascii_case(public_trimmed)
+            || config.cors_allowed_origins.iter().any(|o| {
+                o.trim()
+                    .trim_end_matches('/')
+                    .eq_ignore_ascii_case(origin_trimmed)
+            });
+        if !allowed {
+            return Err(ApiError::Forbidden);
+        }
+    }
+
+    // 2. Require a non-simple header (`X-Requested-With` or `Content-Type: application/json`)
+    //    which HTML `<form>` CSRF submissions cannot forge across origins.
+    let has_xrw = header(parts, "x-requested-with")
+        .map(str::trim)
+        .is_some_and(|v| !v.is_empty());
+    let has_json_ct = header(parts, "content-type")
+        .map(|v| v.to_ascii_lowercase())
+        .is_some_and(|ct| ct.starts_with("application/json"));
+
+    if !has_xrw && !has_json_ct {
+        return Err(ApiError::Forbidden);
+    }
+    Ok(())
+}
+
+async fn resolve_verified_claims(
+    state: &AppState,
+    parts: &Parts,
+) -> Result<Option<JwtClaims>, ApiError> {
+    if let Some(token) = header(parts, "authorization").and_then(|v| v.strip_prefix("Bearer ")) {
+        let claims = verify_hs256_jwt(
+            token,
+            &state.config.jwt_secret,
+            &state.config.jwt_issuer,
+            &state.config.jwt_audience,
+            Utc::now().timestamp(),
+        )
+        .map_err(|_| ApiError::Unauthorized)?;
+        if let Some(jti) = claims.jti.as_deref() {
+            if state.auth.is_jti_revoked(jti).await? {
+                return Err(ApiError::Unauthorized);
+            }
+        }
+        return Ok(Some(claims));
+    }
+
+    if let Some(cookie_tok) = extract_cookie(&parts.headers, ACCESS_COOKIE_NAME) {
+        enforce_cookie_csrf(parts, &state.config)?;
+        let claims = verify_hs256_jwt(
+            &cookie_tok,
+            &state.config.jwt_secret,
+            &state.config.jwt_issuer,
+            &state.config.jwt_audience,
+            Utc::now().timestamp(),
+        )
+        .map_err(|_| ApiError::Unauthorized)?;
+        if let Some(jti) = claims.jti.as_deref() {
+            if state.auth.is_jti_revoked(jti).await? {
+                return Err(ApiError::Unauthorized);
+            }
+        }
+        return Ok(Some(claims));
+    }
+
+    Ok(None)
 }
 
 async fn resolve_switched_tenant(
@@ -51,28 +176,6 @@ async fn resolve_switched_tenant(
         user_id,
         role,
     })
-}
-
-async fn verify_jwt_and_resolve(
-    state: &AppState,
-    parts: &Parts,
-    token: &str,
-) -> Result<TenantContext, ApiError> {
-    let claims = verify_hs256_jwt(
-        token,
-        &state.config.jwt_secret,
-        &state.config.jwt_issuer,
-        &state.config.jwt_audience,
-        Utc::now().timestamp(),
-    )
-    .map_err(|_| ApiError::Unauthorized)?;
-
-    let target_org_id = parse_requested_org_id(parts)?
-        .or(claims.organization_id)
-        .ok_or(ApiError::Unauthorized)?;
-
-    // Always verify explicit membership in PostgreSQL to enforce strict multi-tenant isolation.
-    resolve_switched_tenant(state, claims.user_id, target_org_id).await
 }
 
 async fn dev_context(parts: &Parts, state: &AppState) -> Result<TenantContext, ApiError> {
@@ -98,6 +201,39 @@ async fn dev_context(parts: &Parts, state: &AppState) -> Result<TenantContext, A
     })
 }
 
+impl FromRequestParts<Arc<AppState>> for AuthenticatedUser {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &Arc<AppState>,
+    ) -> Result<Self, Self::Rejection> {
+        let requested_org_id = parse_requested_org_id(parts)?;
+        if let Some(claims) = resolve_verified_claims(state, parts).await? {
+            return Ok(Self {
+                user_id: claims.user_id,
+                requested_org_id,
+                claims_org_id: claims.organization_id,
+                jti: claims.jti,
+            });
+        }
+        if state.config.dev_auth {
+            let user_id = header(parts, "x-dev-user-id")
+                .and_then(|v| Uuid::parse_str(v.trim()).ok())
+                .ok_or(ApiError::Unauthorized)?;
+            let dev_org_id =
+                header(parts, "x-dev-org-id").and_then(|v| Uuid::parse_str(v.trim()).ok());
+            return Ok(Self {
+                user_id,
+                requested_org_id,
+                claims_org_id: dev_org_id,
+                jti: None,
+            });
+        }
+        Err(ApiError::Unauthorized)
+    }
+}
+
 impl FromRequestParts<Arc<AppState>> for Tenant {
     type Rejection = ApiError;
 
@@ -105,9 +241,11 @@ impl FromRequestParts<Arc<AppState>> for Tenant {
         parts: &mut Parts,
         state: &Arc<AppState>,
     ) -> Result<Self, Self::Rejection> {
-        if let Some(token) = header(parts, "authorization").and_then(|v| v.strip_prefix("Bearer "))
-        {
-            return verify_jwt_and_resolve(state, parts, token)
+        if let Some(claims) = resolve_verified_claims(state, parts).await? {
+            let target_org_id = parse_requested_org_id(parts)?
+                .or(claims.organization_id)
+                .ok_or(ApiError::Unauthorized)?;
+            return resolve_switched_tenant(state, claims.user_id, target_org_id)
                 .await
                 .map(Tenant);
         }
@@ -115,5 +253,101 @@ impl FromRequestParts<Arc<AppState>> for Tenant {
             return dev_context(parts, state).await.map(Tenant);
         }
         Err(ApiError::Unauthorized)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::http::Request;
+
+    use super::*;
+
+    fn test_config() -> AppConfig {
+        AppConfig {
+            environment: "prod".to_owned(),
+            cors_allowed_origins: vec!["https://app.otecaldia.cl".to_owned()],
+            db_host: "localhost".to_owned(),
+            db_port: 5432,
+            db_name: "otec_aldia".to_owned(),
+            db_username: "otec_app".to_owned(),
+            db_password: "pw".to_owned(),
+            dynamodb_table_name: "tbl".to_owned(),
+            evidence_bucket: "bkt".to_owned(),
+            jwt_issuer: "iss".to_owned(),
+            jwt_audience: "aud".to_owned(),
+            jwt_secret: "sec".to_owned(),
+            google_client_id: "cid".to_owned(),
+            google_allowed_hd: String::new(),
+            dev_auth: false,
+            flow_api_key: String::new(),
+            flow_secret_key: String::new(),
+            mercado_pago_access_token: String::new(),
+            mercado_pago_webhook_secret: String::new(),
+            billing_uf_clp_rate: 38_500,
+            public_base_url: "https://app.otecaldia.cl".to_owned(),
+        }
+    }
+
+    #[test]
+    fn parses_multiple_cookies_cleanly() {
+        let mut h = HeaderMap::new();
+        h.insert(
+            axum::http::header::COOKIE,
+            "foo=1; otec_access_token=jwt.abc.123; otec_refresh_token=ref456"
+                .parse()
+                .unwrap(),
+        );
+        assert_eq!(
+            extract_cookie(&h, ACCESS_COOKIE_NAME).as_deref(),
+            Some("jwt.abc.123")
+        );
+        assert_eq!(
+            extract_cookie(&h, REFRESH_COOKIE_NAME).as_deref(),
+            Some("ref456")
+        );
+        assert_eq!(extract_cookie(&h, "missing"), None);
+    }
+
+    #[test]
+    fn enforces_csrf_origin_and_custom_header_on_cookie_mutations() {
+        let cfg = test_config();
+
+        // Legitimate same-origin POST with X-Requested-With -> Ok
+        let (parts_ok, _) = Request::builder()
+            .method(Method::POST)
+            .uri("/api/v1/courses")
+            .header("origin", "https://app.otecaldia.cl")
+            .header("x-requested-with", "XMLHttpRequest")
+            .body(())
+            .unwrap()
+            .into_parts();
+        assert!(enforce_cookie_csrf(&parts_ok, &cfg).is_ok());
+
+        // Foreign Origin -> Forbidden
+        let (parts_evil_origin, _) = Request::builder()
+            .method(Method::POST)
+            .uri("/api/v1/courses")
+            .header("origin", "https://evil.example.com")
+            .header("x-requested-with", "XMLHttpRequest")
+            .body(())
+            .unwrap()
+            .into_parts();
+        assert!(matches!(
+            enforce_cookie_csrf(&parts_evil_origin, &cfg),
+            Err(ApiError::Forbidden)
+        ));
+
+        // Form-urlencoded POST without custom header -> Forbidden
+        let (parts_form, _) = Request::builder()
+            .method(Method::POST)
+            .uri("/api/v1/courses")
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(())
+            .unwrap()
+            .into_parts();
+        assert!(matches!(
+            enforce_cookie_csrf(&parts_form, &cfg),
+            Err(ApiError::Forbidden)
+        ));
     }
 }

@@ -10,6 +10,10 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    headers: {
+      'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
+      'Permissions-Policy': 'identity-credentials-get=(self "https://accounts.google.com")',
+    },
     proxy: { '/api': { target: 'http://127.0.0.1:8080', changeOrigin: true } },
   },
   test: {

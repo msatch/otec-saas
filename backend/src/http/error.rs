@@ -148,6 +148,7 @@ impl From<PortError> for ApiError {
     fn from(e: PortError) -> Self {
         match e {
             PortError::NotFound => Self::NotFound,
+            PortError::Unauthorized => Self::Unauthorized,
             PortError::Forbidden => Self::Forbidden,
             PortError::InvalidPin => Self::InvalidPin,
             PortError::TokenExpired => Self::TokenExpired,

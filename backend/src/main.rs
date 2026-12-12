@@ -56,9 +56,14 @@ async fn dispatch_lambda_event(
 
     let status_code = axum_res.status().as_u16();
     let mut headers_map: HashMap<String, String> = HashMap::new();
+    let mut set_cookies: Vec<String> = Vec::new();
     for (name, value) in axum_res.headers() {
         if let Ok(v) = value.to_str() {
-            headers_map.insert(name.as_str().to_owned(), v.to_owned());
+            if *name == axum::http::header::SET_COOKIE {
+                set_cookies.push(v.to_owned());
+            } else {
+                headers_map.insert(name.as_str().to_owned(), v.to_owned());
+            }
         }
     }
     let content_type = headers_map.get("content-type").map(String::as_str);
@@ -73,12 +78,16 @@ async fn dispatch_lambda_event(
         }
     };
 
-    Ok(json!({
+    let mut resp = json!({
         "statusCode": status_code,
         "headers": headers_map,
         "body": body_str,
         "isBase64Encoded": is_base64,
-    }))
+    });
+    if !set_cookies.is_empty() {
+        resp["cookies"] = json!(set_cookies);
+    }
+    Ok(resp)
 }
 
 #[tokio::main]
@@ -125,5 +134,26 @@ mod tests {
         assert!(is_binary_content_type(Some("image/png")));
         assert!(!is_binary_content_type(Some("application/json")));
         assert!(!is_binary_content_type(None));
+    }
+
+    #[test]
+    fn preserves_multiple_set_cookie_headers_separately() {
+        let mut h = axum::http::HeaderMap::new();
+        h.append(
+            axum::http::header::SET_COOKIE,
+            "otec_access_token=a; Path=/; HttpOnly".parse().unwrap(),
+        );
+        h.append(
+            axum::http::header::SET_COOKIE,
+            "otec_refresh_token=b; Path=/api/v1/auth; HttpOnly"
+                .parse()
+                .unwrap(),
+        );
+        let cookies: Vec<String> = h
+            .get_all(axum::http::header::SET_COOKIE)
+            .iter()
+            .filter_map(|v| v.to_str().ok().map(str::to_owned))
+            .collect();
+        assert_eq!(cookies.len(), 2);
     }
 }

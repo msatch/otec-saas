@@ -115,8 +115,8 @@ export class DataConstruct extends Construct {
       'db/admin-username': 'otec_admin',
       'dynamodb/table-name': this.table.tableName,
       's3/evidence-bucket': this.evidenceBucket.bucketName,
-      'auth/jwt-issuer': 'https://REPLACE_ME_ISSUER',
-      'auth/jwt-audience': 'REPLACE_ME_AUDIENCE',
+      'auth/jwt-issuer': `https://${prefix(config.stage)}.internal`,
+      'auth/jwt-audience': `${prefix(config.stage)}-web`,
       // Phase 6 Billing (SecureString provider secrets seeded via scripts/seed-ssm.{sh,ps1}).
       'billing/uf-clp-rate': '38500',
     };

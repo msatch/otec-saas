@@ -2,6 +2,9 @@ import { API_PUBLIC_BASE_URL, apiBlob, apiData, apiPaginated, apiPublicData, api
 import type {
   AuditRoom,
   AuditRoomBundle,
+  AuthNonceResponse,
+  AuthSessionResponse,
+  BootstrapOrganizationInput,
   BulkImportParticipantsInput,
   BulkImportParticipantsResult,
   ClauseNumber,
@@ -28,6 +31,7 @@ import type {
   DiplomaVerification,
   Evaluation,
   GenerateManagementReviewInput,
+  GoogleLoginInput,
   HealthStatus,
   InternalAudit,
   KpiSummary,
@@ -90,10 +94,18 @@ interface ClausesResponse {
 
 export const api = {
   // -------------------------------------------------------------------------
-  // System & Evidence Presign
+  // System, Auth (Google OAuth 2.0 / OIDC + BFF JWT) & Evidence Presign
   // -------------------------------------------------------------------------
   health: () => apiRequest<HealthStatus>('/health', { baseUrl: '/api' }),
   clauses: async () => (await apiRequest<ClausesResponse>('/nch2728/clauses')).clauses,
+  authIssueNonce: () => apiData<AuthNonceResponse>('/auth/nonce', { method: 'POST' }),
+  authGoogleLogin: (body: GoogleLoginInput) =>
+    apiData<AuthSessionResponse>('/auth/google', { method: 'POST', body }),
+  authRefresh: () => apiData<AuthSessionResponse>('/auth/refresh', { method: 'POST' }),
+  authLogout: () => apiData<OkResponse>('/auth/logout', { method: 'POST' }),
+  authMe: () => apiData<AuthSessionResponse>('/auth/me'),
+  authBootstrapOrganization: (body: BootstrapOrganizationInput) =>
+    apiData<AuthSessionResponse>('/auth/bootstrap-organization', { method: 'POST', body }),
   presignEvidence: (body: PresignRequest) =>
     apiData<PresignResponse>('/evidence/presign', { method: 'POST', body }),
 

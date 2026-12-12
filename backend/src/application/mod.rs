@@ -1,6 +1,7 @@
 //! Application services: orchestration over ports (`Arc<dyn Port>` injection).
 
 pub mod audit_room;
+pub mod auth;
 pub mod billing;
 pub mod capa;
 pub mod consultant;

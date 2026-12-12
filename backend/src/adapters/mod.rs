@@ -1,5 +1,7 @@
 pub mod dynamodb;
+pub mod google_oidc;
 pub mod pg_audit_room;
+pub mod pg_auth;
 pub mod pg_billing;
 pub mod pg_capa;
 pub mod pg_consultant;

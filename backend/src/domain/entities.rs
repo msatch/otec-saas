@@ -771,6 +771,8 @@ pub enum TokenKind {
     ClientSurvey,
     AuditRoom,
     DiplomaVerify,
+    RefreshSession,
+    RevokedAccessJti,
 }
 
 impl TokenKind {
@@ -781,6 +783,8 @@ impl TokenKind {
             Self::ClientSurvey => "client_survey",
             Self::AuditRoom => "audit_room",
             Self::DiplomaVerify => "diploma_verify",
+            Self::RefreshSession => "refresh_session",
+            Self::RevokedAccessJti => "revoked_access_jti",
         }
     }
 }
@@ -1105,4 +1109,47 @@ pub struct SelfAssessmentResponse {
     pub report_token: String,
     pub report_pdf_url: String,
     pub created_at: DateTime<Utc>,
+}
+
+// ---------------------------------------------------------------------------
+// Google OAuth 2.0 / OIDC & BFF JWT Session DTOs
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AuthenticatedUserProfile {
+    pub id: Uuid,
+    pub email: String,
+    pub full_name: Option<String>,
+    pub avatar_url: Option<String>,
+    pub hosted_domain: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AuthNonceResponse {
+    pub nonce: String,
+    pub google_client_id: String,
+    pub dev_auth_enabled: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct GoogleLoginInput {
+    pub credential: String,
+    pub g_csrf_token: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct BootstrapOrganizationInput {
+    pub legal_name: String,
+    pub brand_name: Option<String>,
+    pub rut: String,
+    pub sence_code: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AuthSessionResponse {
+    pub user: AuthenticatedUserProfile,
+    pub organizations: Vec<Organization>,
+    pub active_organization_id: Option<Uuid>,
+    pub needs_organization_setup: bool,
+    pub expires_in_seconds: i64,
 }

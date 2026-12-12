@@ -2,11 +2,13 @@
 # Seeds SSM SecureString secrets before first cdk deploy (and optionally updates auth/jwt-* and billing secrets).
 # Usage: scripts/seed-ssm.sh [--stage prod] [--region us-west-2] [--db-admin-password X] [--db-password X]
 #                            [--jwt-issuer URL] [--jwt-audience AUD] [--jwt-secret X]
+#                            [--google-client-id X] [--google-allowed-hd DOMAIN]
 #                            [--flow-api-key X] [--flow-secret-key X]
 #                            [--mp-access-token X] [--mp-webhook-secret X] [--force]
 set -euo pipefail
 STAGE=prod; REGION="${AWS_REGION:-us-west-2}"
 DB_ADMIN_PW=""; DB_APP_PW=""; ISSUER=""; AUDIENCE=""; JWT_SECRET=""
+GOOGLE_CLIENT_ID=""; GOOGLE_ALLOWED_HD=""
 FLOW_API_KEY=""; FLOW_SECRET_KEY=""; MP_ACCESS_TOKEN=""; MP_WEBHOOK_SECRET=""
 FORCE=0
 
@@ -19,6 +21,8 @@ while [ $# -gt 0 ]; do
     --jwt-issuer) ISSUER="$2"; shift 2;;
     --jwt-audience) AUDIENCE="$2"; shift 2;;
     --jwt-secret) JWT_SECRET="$2"; shift 2;;
+    --google-client-id) GOOGLE_CLIENT_ID="$2"; shift 2;;
+    --google-allowed-hd) GOOGLE_ALLOWED_HD="$2"; shift 2;;
     --flow-api-key) FLOW_API_KEY="$2"; shift 2;;
     --flow-secret-key) FLOW_SECRET_KEY="$2"; shift 2;;
     --mp-access-token) MP_ACCESS_TOKEN="$2"; shift 2;;
@@ -60,6 +64,10 @@ put "$P/billing/mercado-pago-webhook-secret" SecureString "${MP_WEBHOOK_SECRET:-
 
 # JWT HS256 secret SecureString (random on bootstrap; rotate with --force when integrating IdP).
 put "$P/auth/jwt-secret" SecureString "${JWT_SECRET:-$(rand_secret)}"
+
+# Google OAuth 2.0 / OIDC Web Client ID (Google Identity Services) & optional Workspace domain restriction.
+[ -n "$GOOGLE_CLIENT_ID" ] && put "$P/auth/google-client-id" String "$GOOGLE_CLIENT_ID"
+[ -n "$GOOGLE_ALLOWED_HD" ] && put "$P/auth/google-allowed-hd" String "$GOOGLE_ALLOWED_HD"
 
 # auth/jwt-issuer and auth/jwt-audience are created by CDK DataConstruct; only update when explicitly provided.
 [ -n "$ISSUER" ] && put "$P/auth/jwt-issuer" String "$ISSUER"
