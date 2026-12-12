@@ -22,7 +22,7 @@ function deriveResourceName(node: cdk.CfnResource): string {
 }
 
 /**
- * Enforces mandatory tag "Name": "arrenda-stack-{resource_name}" on every
+ * Enforces mandatory tag "Name": "otec-stack-{resource_name}" on every
  * taggable CloudFormation resource in the stack without parent-tag collisions.
  */
 export class NameTagAspect implements cdk.IAspect {
@@ -30,7 +30,7 @@ export class NameTagAspect implements cdk.IAspect {
     if (!(node instanceof cdk.CfnResource)) {
       return;
     }
-    const tagValue = `arrenda-stack-${deriveResourceName(node)}`;
+    const tagValue = `otec-stack-${deriveResourceName(node)}`;
     if (cdk.TagManager.isTaggable(node)) {
       node.tags.setTag('Name', tagValue, 300);
     } else if (cdk.TagManager.isTaggableV2(node)) {

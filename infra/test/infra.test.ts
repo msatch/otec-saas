@@ -132,7 +132,7 @@ test('cicd: OIDC role scoped to repo, supports existingOidcProviderArn (context 
   t3.resourceCountIs('Custom::AWSCDKOpenIdConnectProvider', 0);
 });
 
-test('tags: every taggable resource has Name=arrenda-stack-{resource_name} with distinct core names', () => {
+test('tags: every taggable resource has Name=otec-stack-{resource_name} with distinct core names', () => {
   const json = template.toJSON() as {
     Resources: Record<string, { Type: string; Properties?: { Tags?: unknown } }>;
   };
@@ -151,23 +151,23 @@ test('tags: every taggable resource has Name=arrenda-stack-{resource_name} with 
     }
 
     expect(nameValue).toBeDefined();
-    expect(nameValue).toMatch(/^arrenda-stack-[a-z0-9-]+$/);
+    expect(nameValue).toMatch(/^otec-stack-[a-z0-9-]+$/);
     nameTags[logicalId] = nameValue!;
   }
 
   expect(Object.keys(nameTags).length).toBeGreaterThan(15);
 
   const values = Object.values(nameTags);
-  expect(values).toContain('arrenda-stack-network-vpc');
-  expect(values).toContain('arrenda-stack-data-postgres');
-  expect(values).toContain('arrenda-stack-data-db-sg');
-  expect(values).toContain('arrenda-stack-data-core-table');
-  expect(values).toContain('arrenda-stack-data-evidence-bucket');
-  expect(values).toContain('arrenda-stack-backend-api-lambda');
-  expect(values).toContain('arrenda-stack-backend-api-logs');
-  expect(values).toContain('arrenda-stack-backend-http-api');
-  expect(values).toContain('arrenda-stack-frontend-bucket');
-  expect(values).toContain('arrenda-stack-frontend-cdn');
-  expect(values).toContain('arrenda-stack-cicd-oidc-deploy-role');
+  expect(values).toContain('otec-stack-network-vpc');
+  expect(values).toContain('otec-stack-data-postgres');
+  expect(values).toContain('otec-stack-data-db-sg');
+  expect(values).toContain('otec-stack-data-core-table');
+  expect(values).toContain('otec-stack-data-evidence-bucket');
+  expect(values).toContain('otec-stack-backend-api-lambda');
+  expect(values).toContain('otec-stack-backend-api-logs');
+  expect(values).toContain('otec-stack-backend-http-api');
+  expect(values).toContain('otec-stack-frontend-bucket');
+  expect(values).toContain('otec-stack-frontend-cdn');
+  expect(values).toContain('otec-stack-cicd-oidc-deploy-role');
   expect(new Set(values).size).toBe(values.length);
 });

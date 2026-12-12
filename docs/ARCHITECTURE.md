@@ -106,5 +106,5 @@ Optional prod hardening: Interface endpoints (~$7 each), Multi-AZ (2×), custom 
 ## 8. Environment, Stack & Tagging
 
 - **Single unified CDK Stack**: `otec-aldia-prod` (`OtecStack`, default stage `prod`, overridable via `-c stage=...`), composed of 5 modular L3 constructs (`Network`, `Data`, `Backend`, `Frontend`, `CicdOidc`).
-- **Mandatory resource tag policy**: every taggable AWS resource automatically receives `"Name": "arrenda-stack-{resource_name}"` via a CDK Aspect (`NameTagAspect`, kebab-case `{resource_name}` derived from the construct path/role).
+- **Mandatory resource tag policy**: every taggable AWS resource automatically receives `"Name": "otec-stack-{resource_name}"` via a CDK Aspect (`NameTagAspect`, kebab-case `{resource_name}` derived from the construct path/role).
 - **Single environment (`prod`, `us-west-2`)**: deploys from `main` (and `workflow_dispatch`) via `.github/workflows/deploy.yml`, with RDS `deletionProtection`, S3/DynamoDB `RETAIN`, and point-in-time recovery.
