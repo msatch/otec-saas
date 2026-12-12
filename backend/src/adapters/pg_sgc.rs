@@ -169,7 +169,7 @@ impl SgcRepository for PgSgcRepository {
                 .bind(input.next_audit_date)
                 .bind(&input.logo_key)
                 .bind(&input.director_signature_key)
-                .fetch_one(conn)
+                .fetch_one(&mut *conn)
                 .await
                 .map_err(db_err)?;
                 let org = org_from_row(&row);
