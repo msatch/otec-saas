@@ -684,7 +684,7 @@ mod tests {
         let text = String::from_utf8_lossy(&pdf_a);
         assert!(text.contains("76.123.456-K"));
         assert!(text.contains("Puntaje Global: 0 / 100"));
-        assert!(text.contains("Brechas Prioritarias Detectadas (15)"));
+        assert!(text.contains(r"Brechas Prioritarias Detectadas \(15\)"));
         assert!(text.contains("Prueba Gratis 14"));
         assert!(text.contains("/Count 2"));
 
