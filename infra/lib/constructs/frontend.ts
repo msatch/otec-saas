@@ -71,6 +71,7 @@ export class FrontendConstruct extends Construct {
       's3/frontend-bucket': this.bucket.bucketName,
       'cloudfront/distribution-id': this.distribution.distributionId,
       'cloudfront/domain-name': this.distribution.distributionDomainName,
+      'app/public-base-url': config.publicBaseUrl ?? `https://${this.distribution.distributionDomainName}`,
     };
     for (const [name, value] of Object.entries(params)) {
       new ssm.StringParameter(this, `Param-${name.replace(/[/]/g, '-')}`, {

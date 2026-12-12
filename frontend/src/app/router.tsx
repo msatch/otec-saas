@@ -12,11 +12,14 @@ import { SurveysPage } from '@/features/surveys/SurveysPage';
 import { KpisPage } from '@/features/surveys/KpisPage';
 import { MejoraPage } from '@/features/capa/MejoraPage';
 import { ModoAuditoriaPage } from '@/features/audit-room/ModoAuditoriaPage';
+import { SubscriptionPage } from '@/features/billing/SubscriptionPage';
+import { ConsultantDashboardPage } from '@/features/consultant/ConsultantDashboardPage';
 import { RelatorUploadPage } from '@/pages/public/RelatorUploadPage';
 import { SurveyPage } from '@/pages/public/SurveyPage';
 import { ComplaintsPage } from '@/pages/public/ComplaintsPage';
 import { AuditRoomPage } from '@/pages/public/AuditRoomPage';
 import { VerifyDiplomaPage } from '@/pages/public/VerifyDiplomaPage';
+import { SelfAssessmentPage } from '@/pages/public/SelfAssessmentPage';
 
 function LegacyCourseRunRedirect() {
   const { runId } = useParams();
@@ -38,7 +41,10 @@ export function AppRoutes() {
         <Route path="indicadores" element={<KpisPage />} />
         <Route path="mejora" element={<MejoraPage />} />
         <Route path="auditoria" element={<ModoAuditoriaPage />} />
+        <Route path="suscripcion" element={<SubscriptionPage />} />
+        <Route path="consultor" element={<ConsultantDashboardPage />} />
         {/* Legacy / spec /app/* aliases */}
+        <Route path="app/onboarding" element={<Navigate to="/onboarding" replace />} />
         <Route path="app/sgc" element={<Navigate to="/sgc" replace />} />
         <Route path="app/cursos" element={<Navigate to="/cursos" replace />} />
         <Route path="app/cursos/:runId" element={<LegacyCourseRunRedirect />} />
@@ -48,6 +54,8 @@ export function AppRoutes() {
         <Route path="app/indicadores" element={<Navigate to="/indicadores" replace />} />
         <Route path="app/mejora" element={<Navigate to="/mejora" replace />} />
         <Route path="app/auditoria" element={<Navigate to="/auditoria" replace />} />
+        <Route path="app/suscripcion" element={<Navigate to="/suscripcion" replace />} />
+        <Route path="app/consultor" element={<Navigate to="/consultor" replace />} />
         <Route path="modo-auditoria" element={<Navigate to="/auditoria" replace />} />
       </Route>
       <Route element={<PublicShell />}>
@@ -56,6 +64,7 @@ export function AppRoutes() {
         <Route path="reclamos/:orgSlug" element={<ComplaintsPage />} />
         <Route path="sala-auditoria/:shareToken" element={<AuditRoomPage />} />
         <Route path="verificar/:diplomaCode" element={<VerifyDiplomaPage />} />
+        <Route path="autodiagnostico" element={<SelfAssessmentPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

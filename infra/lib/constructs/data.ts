@@ -56,7 +56,7 @@ export class DataConstruct extends Construct {
       databaseName: 'otec_aldia',
       credentials: rds.Credentials.fromPassword(
         'otec_admin',
-        cdk.SecretValue.ssmSecure(`${sp}/db/password`),
+        cdk.SecretValue.ssmSecure(`${sp}/db/admin-password`),
       ),
       storageType: rds.StorageType.GP3,
       allocatedStorage: 20,
@@ -109,11 +109,16 @@ export class DataConstruct extends Construct {
       'db/host': this.database.dbInstanceEndpointAddress,
       'db/port': this.database.dbInstanceEndpointPort,
       'db/name': 'otec_aldia',
-      'db/username': 'otec_admin',
+      // Runtime Lambda uses non-owner NOBYPASSRLS role provisioned by scripts/migrate.mjs.
+      'db/username': 'otec_app',
+      // Admin/migration role used exclusively by RDS master & scripts/migrate.mjs.
+      'db/admin-username': 'otec_admin',
       'dynamodb/table-name': this.table.tableName,
       's3/evidence-bucket': this.evidenceBucket.bucketName,
       'auth/jwt-issuer': 'https://REPLACE_ME_ISSUER',
       'auth/jwt-audience': 'REPLACE_ME_AUDIENCE',
+      // Phase 6 Billing (SecureString provider secrets seeded via scripts/seed-ssm.{sh,ps1}).
+      'billing/uf-clp-rate': '38500',
     };
     for (const [name, value] of Object.entries(params)) {
       new ssm.StringParameter(this, `Param-${name.replace(/[/]/g, '-')}`, {

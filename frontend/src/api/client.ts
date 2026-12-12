@@ -26,19 +26,62 @@ export class ApiError extends Error {
   }
 }
 
+const ACTIVE_ORG_STORAGE_KEY = 'otec_active_org_id';
+
+function readStoredTenant(): string | null {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return window.localStorage.getItem(ACTIVE_ORG_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage access errors (private mode / restricted environments)
+  }
+  return null;
+}
+
+function writeStoredTenant(organizationId: string | null): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      if (organizationId) {
+        window.localStorage.setItem(ACTIVE_ORG_STORAGE_KEY, organizationId);
+      } else {
+        window.localStorage.removeItem(ACTIVE_ORG_STORAGE_KEY);
+      }
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
 interface AuthContext {
   token: string | null;
   organizationId: string | null;
 }
 
-const auth: AuthContext = { token: null, organizationId: null };
+const auth: AuthContext = { token: null, organizationId: readStoredTenant() };
 
-// TODO: wire to real auth (JWT/Cognito session) and tenant switcher.
+type TenantListener = (organizationId: string | null) => void;
+const tenantListeners = new Set<TenantListener>();
+
 export function setAuthToken(token: string | null): void {
   auth.token = token;
 }
+
+export function getTenant(): string | null {
+  return auth.organizationId;
+}
+
 export function setTenant(organizationId: string | null): void {
   auth.organizationId = organizationId;
+  writeStoredTenant(organizationId);
+  tenantListeners.forEach((listener) => listener(organizationId));
+}
+
+export function subscribeTenant(listener: TenantListener): () => void {
+  tenantListeners.add(listener);
+  return () => {
+    tenantListeners.delete(listener);
+  };
 }
 
 export interface RequestOptions {
@@ -116,4 +159,45 @@ export async function apiPaginated<T>(
     data: res.data,
     meta: res.meta ?? { total: res.data.length, limit: res.data.length, offset: 0 },
   };
+}
+
+/** Fetches a binary blob (e.g. ZIP/PDF) from an authenticated endpoint with standard ApiError parsing. */
+export async function apiBlob(path: string, opts: RequestOptions = {}): Promise<Blob> {
+  const base = opts.baseUrl ?? (opts.public ? API_PUBLIC_BASE_URL : API_BASE_URL);
+  const qs = opts.query
+    ? Object.entries(opts.query)
+        .filter(([, v]) => v !== undefined)
+        .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
+        .join('&')
+    : '';
+  const url = `${base}${path}${qs ? `?${qs}` : ''}`;
+
+  const headers: Record<string, string> = {};
+  if (!opts.public) {
+    if (auth.token) headers.Authorization = `Bearer ${auth.token}`;
+    if (auth.organizationId) headers['X-Organization-Id'] = auth.organizationId;
+  }
+
+  const res = await fetch(url, {
+    method: opts.method ?? 'GET',
+    headers,
+    signal: opts.signal,
+  });
+
+  if (!res.ok) {
+    let parsed: Partial<ApiErrorBody> | undefined;
+    try {
+      parsed = (await res.json()) as Partial<ApiErrorBody>;
+    } catch {
+      parsed = undefined;
+    }
+    throw new ApiError(
+      res.status,
+      parsed?.error?.code ?? 'unknown_error',
+      parsed?.error?.message ?? res.statusText,
+      parsed?.error?.request_id,
+      parsed?.error?.details,
+    );
+  }
+  return res.blob();
 }

@@ -16,6 +16,7 @@ export interface EnvConfig {
   githubOidcSubs: string[];
   lambdaAssetPath: string;
   corsAllowedOrigins: string[];
+  publicBaseUrl?: string;
 }
 
 export const PLACEHOLDER_LAMBDA = path.join(__dirname, '..', '..', 'placeholder-lambda');
@@ -38,6 +39,7 @@ export function loadConfig(node: Node): EnvConfig {
     ? String(oidcSubsRaw).split(',')
     : [`repo:${githubRepo}:*`, 'repo:msatch@68572928/otec-saas@1491942463:*'];
   const cors = node.tryGetContext('corsAllowedOrigins');
+  const publicBaseUrlRaw = node.tryGetContext('publicBaseUrl');
   return {
     stage,
     isProd: stage === 'prod',
@@ -51,6 +53,7 @@ export function loadConfig(node: Node): EnvConfig {
     githubOidcSubs,
     lambdaAssetPath,
     corsAllowedOrigins: cors ? String(cors).split(',') : ['http://localhost:5173'],
+    publicBaseUrl: publicBaseUrlRaw ? String(publicBaseUrlRaw) : undefined,
   };
 }
 

@@ -47,6 +47,170 @@ impl PgAuditRoomRepository {
     }
 }
 
+pub(crate) async fn load_readiness_input_in_tx(
+    conn: &mut PgConnection,
+    org_id: Uuid,
+    year: i16,
+) -> PortResult<ReadinessInput> {
+    let now = Utc::now();
+    let today = now.date_naive();
+
+    let org_row = sqlx::query(
+        "SELECT onboarding_completed_at, next_audit_date \
+         FROM organizations WHERE id = $1",
+    )
+    .bind(org_id)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(db_err)?;
+    let onboarding_completed = org_row
+        .get::<Option<DateTime<Utc>>, _>("onboarding_completed_at")
+        .is_some();
+    let next_audit_date: Option<NaiveDate> = org_row.get("next_audit_date");
+
+    let sgc_row = sqlx::query(
+        "SELECT COUNT(DISTINCT code)::bigint AS cnt \
+         FROM sgc_documents \
+         WHERE organization_id = $1 AND status = 'approved' AND code IN ('POL-01', 'MTZ-01')",
+    )
+    .bind(org_id)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(db_err)?;
+    let has_approved_pol_and_mtz = sgc_row.get::<i64, _>("cnt") >= 2;
+
+    let obj_row = sqlx::query(
+        "SELECT COUNT(*)::bigint AS cnt FROM quality_objectives \
+         WHERE organization_id = $1 AND year = $2",
+    )
+    .bind(org_id)
+    .bind(year)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(db_err)?;
+    let has_quality_objectives = obj_row.get::<i64, _>("cnt") > 0;
+
+    let rel_row = sqlx::query(
+        "SELECT COUNT(*)::bigint AS total, \
+                COUNT(*) FILTER (WHERE status = 'habilitado')::bigint AS hab \
+         FROM relators WHERE organization_id = $1",
+    )
+    .bind(org_id)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(db_err)?;
+    let total_relators = usize::try_from(rel_row.get::<i64, _>("total")).unwrap_or(0);
+    let habilitado_relators = usize::try_from(rel_row.get::<i64, _>("hab")).unwrap_or(0);
+
+    let sup_row = sqlx::query(
+        "SELECT COUNT(*)::bigint AS total, \
+                COUNT(*) FILTER (WHERE last_evaluated_at IS NOT NULL AND next_evaluation_on >= $2)::bigint AS valid \
+         FROM suppliers WHERE organization_id = $1 AND critical = true",
+    )
+    .bind(org_id)
+    .bind(today)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(db_err)?;
+    let total_critical_suppliers = usize::try_from(sup_row.get::<i64, _>("total")).unwrap_or(0);
+    let valid_critical_suppliers = usize::try_from(sup_row.get::<i64, _>("valid")).unwrap_or(0);
+
+    let run_row = sqlx::query(
+        "SELECT COUNT(*)::bigint AS total, \
+                COUNT(*) FILTER ( \
+                    WHERE c.syllabus_key IS NOT NULL \
+                      AND rel.status = 'habilitado' \
+                      AND cr.attendance_key IS NOT NULL \
+                      AND cr.grades_key IS NOT NULL \
+                      AND EXISTS (SELECT 1 FROM survey_responses sr WHERE sr.course_run_id = cr.id AND sr.respondent_type = 'participant') \
+                      AND EXISTS (SELECT 1 FROM participants p WHERE p.course_run_id = cr.id AND p.diploma_code IS NOT NULL) \
+                )::bigint AS complete \
+         FROM course_runs cr \
+         JOIN courses c ON c.id = cr.course_id \
+         LEFT JOIN relators rel ON rel.id = cr.relator_id \
+         WHERE cr.organization_id = $1 \
+           AND EXTRACT(YEAR FROM cr.starts_on)::smallint = $2",
+    )
+    .bind(org_id)
+    .bind(year)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(db_err)?;
+    let total_course_runs = usize::try_from(run_row.get::<i64, _>("total")).unwrap_or(0);
+    let complete_course_runs = usize::try_from(run_row.get::<i64, _>("complete")).unwrap_or(0);
+
+    let surv_row = sqlx::query(
+        "SELECT COUNT(*)::bigint AS cnt \
+         FROM survey_responses sr \
+         JOIN course_runs cr ON cr.id = sr.course_run_id \
+         WHERE sr.organization_id = $1 \
+           AND sr.respondent_type = 'participant' \
+           AND EXTRACT(YEAR FROM cr.starts_on)::smallint = $2",
+    )
+    .bind(org_id)
+    .bind(year)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(db_err)?;
+    let has_participant_surveys = surv_row.get::<i64, _>("cnt") > 0;
+
+    let ia_row = sqlx::query(
+        "SELECT COUNT(*)::bigint AS cnt FROM internal_audits \
+         WHERE organization_id = $1 AND year = $2 AND status = 'completed'",
+    )
+    .bind(org_id)
+    .bind(year)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(db_err)?;
+    let has_completed_internal_audit = ia_row.get::<i64, _>("cnt") > 0;
+
+    let mr_row = sqlx::query(
+        "SELECT COUNT(*)::bigint AS cnt FROM management_reviews \
+         WHERE organization_id = $1 AND year = $2 AND approved_at IS NOT NULL",
+    )
+    .bind(org_id)
+    .bind(year)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(db_err)?;
+    let has_approved_management_review = mr_row.get::<i64, _>("cnt") > 0;
+
+    let capa_row = sqlx::query(
+        "SELECT COUNT(*) FILTER (WHERE status IN ('open', 'in_progress') AND due_on < $2)::bigint AS overdue_open, \
+                COUNT(*) FILTER (WHERE status = 'pending_efficacy' AND efficacy_check_due_at < $2)::bigint AS overdue_eff \
+         FROM non_conformities WHERE organization_id = $1",
+    )
+    .bind(org_id)
+    .bind(today)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(db_err)?;
+    let overdue_open_capas = usize::try_from(capa_row.get::<i64, _>("overdue_open")).unwrap_or(0);
+    let overdue_efficacy_checks =
+        usize::try_from(capa_row.get::<i64, _>("overdue_eff")).unwrap_or(0);
+
+    Ok(ReadinessInput {
+        year,
+        onboarding_completed,
+        has_approved_pol_and_mtz,
+        has_quality_objectives,
+        total_relators,
+        habilitado_relators,
+        total_critical_suppliers,
+        valid_critical_suppliers,
+        total_course_runs,
+        complete_course_runs,
+        has_participant_surveys,
+        has_completed_internal_audit,
+        has_approved_management_review,
+        overdue_open_capas,
+        overdue_efficacy_checks,
+        next_audit_date,
+        now,
+    })
+}
+
 #[async_trait]
 impl AuditRoomDataStore for PgAuditRoomRepository {
     async fn load_readiness_input(
@@ -56,170 +220,7 @@ impl AuditRoomDataStore for PgAuditRoomRepository {
     ) -> PortResult<ReadinessInput> {
         let org_id = ctx.organization_id;
         with_tenant_tx(&self.pool, ctx, move |conn| {
-            Box::pin(async move {
-                let now = Utc::now();
-                let today = now.date_naive();
-
-                let org_row = sqlx::query(
-                    "SELECT onboarding_completed_at, next_audit_date \
-                     FROM organizations WHERE id = $1",
-                )
-                .bind(org_id)
-                .fetch_one(&mut *conn)
-                .await
-                .map_err(db_err)?;
-                let onboarding_completed = org_row
-                    .get::<Option<DateTime<Utc>>, _>("onboarding_completed_at")
-                    .is_some();
-                let next_audit_date: Option<NaiveDate> = org_row.get("next_audit_date");
-
-                let sgc_row = sqlx::query(
-                    "SELECT COUNT(DISTINCT code)::bigint AS cnt \
-                     FROM sgc_documents \
-                     WHERE organization_id = $1 AND status = 'approved' AND code IN ('POL-01', 'MTZ-01')",
-                )
-                .bind(org_id)
-                .fetch_one(&mut *conn)
-                .await
-                .map_err(db_err)?;
-                let has_approved_pol_and_mtz = sgc_row.get::<i64, _>("cnt") >= 2;
-
-                let obj_row = sqlx::query(
-                    "SELECT COUNT(*)::bigint AS cnt FROM quality_objectives \
-                     WHERE organization_id = $1 AND year = $2",
-                )
-                .bind(org_id)
-                .bind(year)
-                .fetch_one(&mut *conn)
-                .await
-                .map_err(db_err)?;
-                let has_quality_objectives = obj_row.get::<i64, _>("cnt") > 0;
-
-                let rel_row = sqlx::query(
-                    "SELECT COUNT(*)::bigint AS total, \
-                            COUNT(*) FILTER (WHERE status = 'habilitado')::bigint AS hab \
-                     FROM relators WHERE organization_id = $1",
-                )
-                .bind(org_id)
-                .fetch_one(&mut *conn)
-                .await
-                .map_err(db_err)?;
-                let total_relators = usize::try_from(rel_row.get::<i64, _>("total")).unwrap_or(0);
-                let habilitado_relators =
-                    usize::try_from(rel_row.get::<i64, _>("hab")).unwrap_or(0);
-
-                let sup_row = sqlx::query(
-                    "SELECT COUNT(*)::bigint AS total, \
-                            COUNT(*) FILTER (WHERE last_evaluated_at IS NOT NULL AND next_evaluation_on >= $2)::bigint AS valid \
-                     FROM suppliers WHERE organization_id = $1 AND critical = true",
-                )
-                .bind(org_id)
-                .bind(today)
-                .fetch_one(&mut *conn)
-                .await
-                .map_err(db_err)?;
-                let total_critical_suppliers =
-                    usize::try_from(sup_row.get::<i64, _>("total")).unwrap_or(0);
-                let valid_critical_suppliers =
-                    usize::try_from(sup_row.get::<i64, _>("valid")).unwrap_or(0);
-
-                let run_row = sqlx::query(
-                    "SELECT COUNT(*)::bigint AS total, \
-                            COUNT(*) FILTER ( \
-                                WHERE c.syllabus_key IS NOT NULL \
-                                  AND rel.status = 'habilitado' \
-                                  AND cr.attendance_key IS NOT NULL \
-                                  AND cr.grades_key IS NOT NULL \
-                                  AND EXISTS (SELECT 1 FROM survey_responses sr WHERE sr.course_run_id = cr.id AND sr.respondent_type = 'participant') \
-                                  AND EXISTS (SELECT 1 FROM participants p WHERE p.course_run_id = cr.id AND p.diploma_code IS NOT NULL) \
-                            )::bigint AS complete \
-                     FROM course_runs cr \
-                     JOIN courses c ON c.id = cr.course_id \
-                     LEFT JOIN relators rel ON rel.id = cr.relator_id \
-                     WHERE cr.organization_id = $1 \
-                       AND EXTRACT(YEAR FROM cr.starts_on)::smallint = $2",
-                )
-                .bind(org_id)
-                .bind(year)
-                .fetch_one(&mut *conn)
-                .await
-                .map_err(db_err)?;
-                let total_course_runs =
-                    usize::try_from(run_row.get::<i64, _>("total")).unwrap_or(0);
-                let complete_course_runs =
-                    usize::try_from(run_row.get::<i64, _>("complete")).unwrap_or(0);
-
-                let surv_row = sqlx::query(
-                    "SELECT COUNT(*)::bigint AS cnt \
-                     FROM survey_responses sr \
-                     JOIN course_runs cr ON cr.id = sr.course_run_id \
-                     WHERE sr.organization_id = $1 \
-                       AND sr.respondent_type = 'participant' \
-                       AND EXTRACT(YEAR FROM cr.starts_on)::smallint = $2",
-                )
-                .bind(org_id)
-                .bind(year)
-                .fetch_one(&mut *conn)
-                .await
-                .map_err(db_err)?;
-                let has_participant_surveys = surv_row.get::<i64, _>("cnt") > 0;
-
-                let ia_row = sqlx::query(
-                    "SELECT COUNT(*)::bigint AS cnt FROM internal_audits \
-                     WHERE organization_id = $1 AND year = $2 AND status = 'completed'",
-                )
-                .bind(org_id)
-                .bind(year)
-                .fetch_one(&mut *conn)
-                .await
-                .map_err(db_err)?;
-                let has_completed_internal_audit = ia_row.get::<i64, _>("cnt") > 0;
-
-                let mr_row = sqlx::query(
-                    "SELECT COUNT(*)::bigint AS cnt FROM management_reviews \
-                     WHERE organization_id = $1 AND year = $2 AND approved_at IS NOT NULL",
-                )
-                .bind(org_id)
-                .bind(year)
-                .fetch_one(&mut *conn)
-                .await
-                .map_err(db_err)?;
-                let has_approved_management_review = mr_row.get::<i64, _>("cnt") > 0;
-
-                let capa_row = sqlx::query(
-                    "SELECT COUNT(*) FILTER (WHERE status IN ('open', 'in_progress') AND due_on < $2)::bigint AS overdue_open, \
-                            COUNT(*) FILTER (WHERE status = 'pending_efficacy' AND efficacy_check_due_at < $2)::bigint AS overdue_eff \
-                     FROM non_conformities WHERE organization_id = $1",
-                )
-                .bind(org_id)
-                .bind(today)
-                .fetch_one(&mut *conn)
-                .await
-                .map_err(db_err)?;
-                let overdue_open_capas =
-                    usize::try_from(capa_row.get::<i64, _>("overdue_open")).unwrap_or(0);
-                let overdue_efficacy_checks =
-                    usize::try_from(capa_row.get::<i64, _>("overdue_eff")).unwrap_or(0);
-
-                Ok(ReadinessInput {
-                    onboarding_completed,
-                    has_approved_pol_and_mtz,
-                    has_quality_objectives,
-                    total_relators,
-                    habilitado_relators,
-                    total_critical_suppliers,
-                    valid_critical_suppliers,
-                    total_course_runs,
-                    complete_course_runs,
-                    has_participant_surveys,
-                    has_completed_internal_audit,
-                    has_approved_management_review,
-                    overdue_open_capas,
-                    overdue_efficacy_checks,
-                    next_audit_date,
-                    now,
-                })
-            })
+            Box::pin(async move { load_readiness_input_in_tx(conn, org_id, year).await })
         })
         .await
     }
@@ -399,6 +400,7 @@ impl AuditRoomDataStore for PgAuditRoomRepository {
                             c.objectives AS c_obj, c.evaluation_method AS c_eval, \
                             c.active AS c_active, c.created_at AS c_created, \
                             (SELECT COUNT(*)::bigint FROM participants p WHERE p.course_run_id = cr.id) AS part_cnt, \
+                            (SELECT COUNT(*)::bigint FROM participants p WHERE p.course_run_id = cr.id AND p.passed = true) AS passed_cnt, \
                             (SELECT COUNT(*)::bigint FROM participants p WHERE p.course_run_id = cr.id AND p.diploma_code IS NOT NULL) AS dip_cnt, \
                             (SELECT COUNT(*)::bigint FROM survey_responses sr WHERE sr.course_run_id = cr.id AND sr.respondent_type = 'participant') AS surv_cnt \
                      FROM course_runs cr \
@@ -422,8 +424,9 @@ impl AuditRoomDataStore for PgAuditRoomRepository {
                     let attendance_key: Option<String> = r.get("attendance_key");
                     let grades_key: Option<String> = r.get("grades_key");
                     let participant_count: i64 = r.get("part_cnt");
+                    let passed_count: i64 = r.get("passed_cnt");
                     let dip_cnt: i64 = r.get("dip_cnt");
-                    let survey_count: i64 = r.get("surv_cnt");
+                    let survey_response_count: i64 = r.get("surv_cnt");
                     let checklist = compute_clause8_checklist(Clause8Input {
                         has_syllabus: c_syl.is_some(),
                         relator_habilitado: relator
@@ -431,13 +434,13 @@ impl AuditRoomDataStore for PgAuditRoomRepository {
                             .is_some_and(|rel| rel.status == "habilitado"),
                         has_attendance: attendance_key.is_some(),
                         has_grades: grades_key.is_some(),
-                        participant_survey_count: survey_count,
+                        participant_survey_count: survey_response_count,
                         issued_diploma_count: dip_cnt,
                     });
                     let mod_str: String = r.get("c_mod");
                     let course_name: String = r.get("c_name");
                     course_runs.push(CourseRunDetail {
-                        run: CourseRun {
+                        course_run: CourseRun {
                             id: r.get("id"),
                             course_id: r.get("course_id"),
                             course_name: Some(course_name.clone()),
@@ -469,7 +472,8 @@ impl AuditRoomDataStore for PgAuditRoomRepository {
                         relator_warning: None,
                         checklist,
                         participant_count,
-                        survey_count,
+                        passed_count,
+                        survey_response_count,
                     });
                 }
 
@@ -522,7 +526,7 @@ impl AuditRoomDataStore for PgAuditRoomRepository {
                     course_runs,
                     relators,
                     suppliers,
-                    kpis,
+                    kpi_summary: kpis,
                     non_conformities,
                     internal_audits,
                     management_reviews,

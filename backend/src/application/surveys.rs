@@ -92,7 +92,7 @@ impl SurveyKpiService {
         let raw_client = random_token_hex();
         let hash_part = hash_token(&raw_part);
         let hash_client = hash_token(&raw_client);
-        let expires_at = Some(Utc::now() + Duration::days(90));
+        let expires_at = Utc::now() + Duration::days(90);
 
         self.portal
             .update_course_run_survey_tokens(ctx, run_id, &hash_part, &hash_client)
@@ -106,7 +106,7 @@ impl SurveyKpiService {
                     organization_id: ctx.organization_id,
                     subject_id: run_id.to_string(),
                     pin_hash: None,
-                    expires_at,
+                    expires_at: Some(expires_at),
                 },
             )
             .await?;
@@ -118,7 +118,7 @@ impl SurveyKpiService {
                     organization_id: ctx.organization_id,
                     subject_id: run_id.to_string(),
                     pin_hash: None,
-                    expires_at,
+                    expires_at: Some(expires_at),
                 },
             )
             .await?;
@@ -132,6 +132,7 @@ impl SurveyKpiService {
             participant_survey_url,
             participant_whatsapp_url,
             client_survey_url,
+            expires_at,
         })
     }
 
@@ -246,7 +247,8 @@ impl SurveyKpiService {
             .map(|code| format!("/verificar/{code}"));
 
         Ok(SurveySubmitResult {
-            recorded: true,
+            submitted: true,
+            overall_score,
             unlocked_diploma_code,
             verify_url,
         })
@@ -403,7 +405,7 @@ mod tests {
 
     use chrono::NaiveDate;
 
-    use crate::domain::nch2728::ReadinessScore;
+    use crate::domain::entities::ReadinessReport;
 
     struct FakeSurveyRepo {
         responses: Mutex<Vec<Uuid>>,
@@ -434,6 +436,7 @@ mod tests {
         async fn kpi_summary(&self, _ctx: &TenantContext, year: i16) -> PortResult<KpiSummary> {
             Ok(KpiSummary {
                 year,
+                kpis: vec![],
                 participant_satisfaction: Some(90.0),
                 client_satisfaction: None,
                 folder_completeness: Some(100.0),
@@ -496,7 +499,7 @@ mod tests {
             respondent_type: &str,
         ) -> PortResult<SurveyPublicInfo> {
             Ok(SurveyPublicInfo {
-                otec_name: "OTEC Demo".to_owned(),
+                otec_legal_name: "OTEC Demo".to_owned(),
                 course_name: "Excel Avanzado".to_owned(),
                 starts_on: NaiveDate::from_ymd_opt(2026, 4, 1).unwrap(),
                 ends_on: None,
@@ -593,10 +596,10 @@ mod tests {
 
     #[async_trait]
     impl ReadinessCache for FakeCache {
-        async fn get(&self, _org: Uuid, _year: i32) -> PortResult<Option<ReadinessScore>> {
+        async fn get(&self, _org: Uuid, _year: i32) -> PortResult<Option<ReadinessReport>> {
             Ok(None)
         }
-        async fn put(&self, _org: Uuid, _year: i32, _s: &ReadinessScore) -> PortResult<()> {
+        async fn put(&self, _org: Uuid, _year: i32, _s: &ReadinessReport) -> PortResult<()> {
             Ok(())
         }
         async fn invalidate(&self, _org: Uuid, _year: i32) -> PortResult<()> {
@@ -660,7 +663,8 @@ mod tests {
             .await
             .unwrap();
 
-        assert!(res.recorded);
+        assert!(res.submitted);
+        assert_eq!(res.overall_score, 5);
         assert_eq!(
             res.unlocked_diploma_code.as_deref(),
             Some("OTEC-2026-ABCD1234")

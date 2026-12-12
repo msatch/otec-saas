@@ -1,13 +1,13 @@
 # Plan CI/CD — GitHub Actions + AWS OIDC
 
-Owners: workflows in `.github/workflows/` (owned by the infra/CI agent). This document is the plan they follow.
+Owners: workflows in `.github/workflows/`. This document reflects the active pipelines, migration/RLS verification, and local development workflow.
 
 ## 1. Pipelines
 
 | Workflow | Trigger | Jobs |
 |---|---|---|
-| `ci.yml` | PR, push | **backend**: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test` (Postgres service container for RLS/integration tests). **infra**: `npm ci`, `npm test`, `cdk synth -c stage=prod` (`CDK_DEFAULT_REGION=us-west-2`, `LAMBDA_ASSET_PATH=placeholder-lambda`). **frontend**: `npm ci`, `tsc --noEmit`, `eslint`, `vite build`. |
-| `deploy.yml` | push to `main`, `workflow_dispatch` | Single environment (`prod`, `us-west-2`): `build-backend` (`cargo lambda build --release --arm64 --output-format zip`), `build-frontend`, `deploy-infra-and-backend` (`cdk deploy otec-aldia-prod --require-approval never -c stage=prod` with `EXISTING_OIDC_PROVIDER_ARN`), `deploy-frontend` (reads `/otec-aldia/prod/*` SSM params, S3 sync, CloudFront invalidation, smoke test `https://${DOMAIN}/api/health`). |
+| `ci.yml` | PR, push (`main`) | **backend-rust**: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`. **infra-cdk**: `npm ci`, `npm run typecheck`, `npm test`, `npx cdk synth -c stage=prod` (`CDK_DEFAULT_REGION=us-west-2`, `LAMBDA_ASSET_PATH=placeholder-lambda`). **frontend-mui**: `npm ci`, `npm run typecheck`, `npm run lint`, `npm test` (Vitest), `npm run build`. **sql-migrations-check**: sequential numbering & non-empty checks on `backend/migrations/*.sql`. **postgres-rls-check**: PostgreSQL 16 service container applies all SQL migrations, provisions `otec_app` (`NOBYPASSRLS`), verifies `ENABLE`/`FORCE ROW LEVEL SECURITY` + policies on every tenant table, and asserts cross-tenant & consultant RLS isolation live under `otec_app`. |
+| `deploy.yml` | push to `main`, `workflow_dispatch` | Single environment (`prod`, `us-west-2`): `build-backend` (`cargo lambda build --release --arm64 --output-format zip`), `build-frontend`, `deploy-infra-and-backend` (`cdk deploy otec-aldia-prod --require-approval never -c stage=prod` + `node scripts/migrate.mjs`), `deploy-frontend` (reads `/otec-aldia/prod/*` SSM params, S3 sync, CloudFront invalidation, smoke test `https://${DOMAIN}/api/health`). |
 
 Concurrency group on `prod`; no overlapping deploys.
 
@@ -15,9 +15,9 @@ Concurrency group on `prod`; no overlapping deploys.
 
 Workflows use `permissions: id-token: write, contents: read` and `aws-actions/configure-aws-credentials` with `role-to-assume`. Role: `otec-aldia-prod-github-deploy`; trust policy conditions:
 - `token.actions.githubusercontent.com:aud = sts.amazonaws.com`
-- `...:sub`: currently scoped to `repo:msatch/otec-saas:*` in CDK `cicd-oidc-stack.ts` (tighten to `ref:refs/heads/main` when hardening).
+- `...:sub`: scoped to `repo:msatch/otec-saas:*` in CDK `infra/lib/constructs/cicd-oidc.ts` (tighten to `ref:refs/heads/main` when hardening).
 
-Permissions: assume the CDK bootstrap roles (`cdk-hnb659fds-*`) rather than broad admin; plus `ssm:GetParameter` on `/otec-aldia/prod/*`.
+Permissions: assume the CDK bootstrap roles (`cdk-hnb659fds-*`) rather than broad admin; plus `ssm:GetParameter` / `ssm:GetParameters` on `/otec-aldia/prod/*`.
 
 ## 3. Bootstrap (one time, AWS CLI)
 
@@ -28,31 +28,32 @@ aws sts get-caller-identity
 export AWS_REGION=us-west-2    # or sa-east-1
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 
-# 1. (Only if onboarding a fresh AWS account/region) CDK bootstrap
-# cd infra && npm ci && npx cdk bootstrap aws://$ACCOUNT/$AWS_REGION
+# 1. Seed SSM SecureStrings (db/admin-password, db/password for otec_app, and Phase 6 billing secrets)
+./scripts/seed-ssm.sh --stage prod --region "$AWS_REGION"
 
-# 2. Seed DB master password (never in git)
-aws ssm put-parameter --name /otec-aldia/prod/db/password --type SecureString \
-  --value "$(openssl rand -base64 32 | tr -d '/+=')"
+# 2. Deploy the unified stack `otec-aldia-prod` (reuses existing GitHub OIDC provider if passed)
+./scripts/bootstrap-aws.sh --stage prod --region "$AWS_REGION" \
+  --existing-oidc-provider-arn "arn:aws:iam::$ACCOUNT:oidc-provider/token.actions.githubusercontent.com"
 
-# 3. Deploy the unified stack `otec-aldia-prod` (reuses existing GitHub OIDC provider if passed)
-cd infra && npm ci
-npx cdk deploy otec-aldia-prod -c stage=prod \
-  -c existingOidcProviderArn=arn:aws:iam::$ACCOUNT:oidc-provider/token.actions.githubusercontent.com
+# 3. Apply SQL migrations & provision/verify the NOBYPASSRLS otec_app runtime role
+STAGE=prod AWS_REGION="$AWS_REGION" node scripts/migrate.mjs
 ```
-4. In GitHub: set repo variables `AWS_DEPLOY_ROLE_ARN` (from stack output `DeployRoleArn`), `AWS_REGION` (default `us-west-2`), and `EXISTING_OIDC_PROVIDER_ARN`. Other SSM parameters are written by CDK.
 
-> If the DB password parameter is created before the first deploy, CDK reads it via the SSM-backed secret reference; otherwise CDK stack generates it in Secrets-free fashion and writes it to SSM — infra agent decides, but the contract path `db/password` is fixed.
+4. In GitHub: set repo variables `AWS_DEPLOY_ROLE_ARN` (from stack output `DeployRoleArn`), `AWS_REGION` (default `us-west-2`), and `EXISTING_OIDC_PROVIDER_ARN`. Rotate `auth/jwt-*` and live Flow.cl / Mercado Pago secrets via `scripts/seed-ssm.{sh,ps1} --force`.
 
 ## 4. Delivery flow
 
-`feature → PR (CI) → main → deploy.yml → otec-aldia-prod (us-west-2) → smoke test`. Single environment (`prod`) with `deletionProtection`, `RETAIN` policies, PITR, and optional `vpcIsolated`.
+`feature → PR (CI: Rust + Infra + Frontend + SQL/RLS) → main → deploy.yml → otec-aldia-prod (us-west-2) → scripts/migrate.mjs → S3/CloudFront deploy → /api/health smoke test`. Single environment (`prod`) with `deletionProtection`, `RETAIN` policies, PITR, and optional `vpcIsolated`.
 
-## 5. Migrations
+## 5. Migrations & Runtime RLS Role
 
-- `sqlx` SQL files in `backend/migrations/`, forward-only, applied by the `otec_owner` role.
-- Run **before** switching new Lambda code: a deploy step invokes the Lambda with a `{"task":"migrate"}` event (or a CDK custom resource) after the stack update; migrations must be backward compatible (expand → deploy → contract in a later release).
-- RLS policies are part of migrations; CI fails if a tenant table lacks RLS (query on `pg_policies`).
+- `sqlx`-compatible forward-only SQL files in `backend/migrations/NNNN_description.sql` (`0001`–`0004`).
+- Applied during deploy by `node scripts/migrate.mjs`, which:
+  1. Connects using `db/admin-username` (`otec_admin`) + `db/admin-password`.
+  2. Tracks applied files and SHA-256 checksums in `schema_migrations`.
+  3. Idempotently creates/updates the runtime role `db/username` (`otec_app`) with `NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS`, password from `db/password`, DML-only grants on `public` tables/sequences, and `REVOKE ALL ON TABLE schema_migrations`.
+  4. Fails the deployment if `otec_app` has `rolsuper` or `rolbypassrls`, or if any tenant table lacks `ENABLE`/`FORCE ROW LEVEL SECURITY`.
+- Migrations must be backward compatible (expand → deploy → contract in a later release).
 - DynamoDB has no migrations; new access patterns are additive.
 
 ## 6. Rollback
@@ -65,9 +66,16 @@ npx cdk deploy otec-aldia-prod -c stage=prod \
 ## 7. Local development
 
 ```bash
-docker compose up -d postgres       # local Postgres 16 (compose file lives with backend)
-cp .env.example .env                 # CONFIG_SOURCE=env
-cd backend && cargo lambda watch     # or cargo run for the Axum dev server
-cd frontend && npm run dev           # Vite proxies /api to localhost
+cp .env.example .env                 # CONFIG_SOURCE=env, DEV_AUTH=1, APP_ENVIRONMENT=local
+docker compose up -d                 # starts PostgreSQL 16 (port 5432) + DynamoDB Local (port 8000)
+
+# Apply migrations & provision local otec_app role (requires psql or docker exec):
+for f in backend/migrations/*.sql; do
+  docker compose exec -T postgres psql -U otec_admin -d otec_aldia -v ON_ERROR_STOP=1 < "$f"
+done
+
+cd backend && cargo run              # local Axum HTTP server on http://127.0.0.1:8080
+cd frontend && npm run dev           # Vite dev server on http://localhost:5173 (proxies /api)
 ```
-DynamoDB/S3 locally: DynamoDB Local + MinIO/LocalStack via the `*_ENDPOINT_URL` variables in `.env.example`, or point at the `dev` stage with a personal AWS profile.
+
+For DynamoDB Local, set `AWS_ENDPOINT_URL_DYNAMODB=http://localhost:8000` in `.env` (or point at an AWS `dev` stage with a personal AWS profile).

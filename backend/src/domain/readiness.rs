@@ -85,6 +85,7 @@ pub fn compute_clause8_checklist(input: Clause8Input) -> Clause8Checklist {
 
 #[derive(Debug, Clone)]
 pub struct ReadinessInput {
+    pub year: i16,
     pub onboarding_completed: bool,
     pub has_approved_pol_and_mtz: bool,
     pub has_quality_objectives: bool,
@@ -289,39 +290,40 @@ pub fn compute_readiness_score(input: &ReadinessInput) -> ReadinessReport {
             title: "Contexto, Liderazgo y Planificación (Cl. 4–6)".to_owned(),
             score: c46,
             max_score: 15,
-            status: clause_status_label(c46, 15),
+            traffic_light: clause_status_label(c46, 15),
         },
         ReadinessClauseStatus {
             clause: 7,
             title: "Apoyo: Relatores y Proveedores (Cl. 7)".to_owned(),
             score: c7,
             max_score: 20,
-            status: clause_status_label(c7, 20),
+            traffic_light: clause_status_label(c7, 20),
         },
         ReadinessClauseStatus {
             clause: 8,
             title: "Operación: Carpetas de Curso (Cl. 8)".to_owned(),
             score: c8,
             max_score: 25,
-            status: clause_status_label(c8, 25),
+            traffic_light: clause_status_label(c8, 25),
         },
         ReadinessClauseStatus {
             clause: 9,
             title: "Evaluación del Desempeño (Cl. 9)".to_owned(),
             score: c9,
             max_score: 20,
-            status: clause_status_label(c9, 20),
+            traffic_light: clause_status_label(c9, 20),
         },
         ReadinessClauseStatus {
             clause: 10,
             title: "Mejora: CAPA y Eficacia (Cl. 10)".to_owned(),
             score: c10,
             max_score: 20,
-            status: clause_status_label(c10, 20),
+            traffic_light: clause_status_label(c10, 20),
         },
     ];
 
     ReadinessReport {
+        year: input.year,
         score,
         traffic_light,
         days_until_audit,
@@ -457,6 +459,7 @@ mod tests {
     fn readiness_score_hits_100_when_complete() {
         let now = Utc::now();
         let report = compute_readiness_score(&ReadinessInput {
+            year: 2026,
             onboarding_completed: true,
             has_approved_pol_and_mtz: true,
             has_quality_objectives: true,

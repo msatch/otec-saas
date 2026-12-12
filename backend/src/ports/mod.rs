@@ -7,19 +7,22 @@ use chrono::NaiveDate;
 use uuid::Uuid;
 
 use crate::domain::audit::AuditEvent;
+use crate::domain::billing::PlanAction;
 use crate::domain::entities::{
-    AuditRoom, BulkParticipantRow, CompleteOnboardingInput, Course, CourseRun,
-    CreateAuditRoomInput, CreateCapaInput, CreateCourseRunInput, CreateEvaluationInput,
-    CreateInternalAuditInput, CreateRelatorInput, CreateSgcDocumentInput, CreateSupplierInput,
-    Evaluation, InternalAudit, KpiSummary, ListQuery, ManagementReview, NewCourse, NonConformity,
-    Organization, OrganizationProfile, Participant, QualityObjective, Relator, SgcDocument,
-    SubmitComplaintInput, Supplier, TokenRecord, UpdateCapaInput, UpdateCourseInput,
-    UpdateCourseRunInput, UpdateInternalAuditInput, UpdateManagementReviewInput,
-    UpdateOrganizationInput, UpdateParticipantInput, UpdateQualityObjectiveInput,
-    UpdateRelatorInput, UpdateSgcDocumentInput, UpdateSupplierInput,
+    AuditRoom, BillingEventRecord, BulkParticipantRow, CompleteOnboardingInput,
+    ConsultantLinkedOrg, Course, CourseRun, CreateAuditRoomInput, CreateCapaInput,
+    CreateCourseRunInput, CreateEvaluationInput, CreateInternalAuditInput, CreateRelatorInput,
+    CreateSgcDocumentInput, CreateSupplierInput, Evaluation, InternalAudit, KpiSummary, ListQuery,
+    ManagementReview, NewCourse, NewSelfAssessmentLead, NonConformity, Organization,
+    OrganizationProfile, Participant, QualityObjective, ReadinessReport, RecordBillingMutation,
+    Relator, SelfAssessmentLeadRecord, SgcDocument, SubmitComplaintInput, SubscriptionRecord,
+    Supplier, TokenRecord, UpdateCapaInput, UpdateCourseInput, UpdateCourseRunInput,
+    UpdateInternalAuditInput, UpdateManagementReviewInput, UpdateOrganizationInput,
+    UpdateParticipantInput, UpdateQualityObjectiveInput, UpdateRelatorInput,
+    UpdateSgcDocumentInput, UpdateSupplierInput,
 };
-use crate::domain::nch2728::ReadinessScore;
-use crate::domain::tenant::TenantContext;
+use crate::domain::readiness::ReadinessInput;
+use crate::domain::tenant::{Role, TenantContext};
 
 /// Infrastructure-agnostic error. Details are logged, never returned to clients.
 #[derive(Debug, thiserror::Error)]
@@ -38,6 +41,15 @@ pub enum PortError {
     TokenExpired,
     #[error("rate limited")]
     RateLimited,
+    #[error("plan limit exceeded: {message}")]
+    PlanLimitExceeded {
+        message: String,
+        details: serde_json::Value,
+    },
+    #[error("trial expired: {0}")]
+    TrialExpired(String),
+    #[error("invalid webhook signature")]
+    InvalidWebhookSignature,
     #[error("dependency unavailable: {0}")]
     Unavailable(String),
     #[error("internal: {0}")]
@@ -103,9 +115,13 @@ pub trait EvidenceStorage: Send + Sync {
 
 #[async_trait]
 pub trait ReadinessCache: Send + Sync {
-    async fn get(&self, organization_id: Uuid, year: i32) -> PortResult<Option<ReadinessScore>>;
-    async fn put(&self, organization_id: Uuid, year: i32, score: &ReadinessScore)
-        -> PortResult<()>;
+    async fn get(&self, organization_id: Uuid, year: i32) -> PortResult<Option<ReadinessReport>>;
+    async fn put(
+        &self,
+        organization_id: Uuid,
+        year: i32,
+        report: &ReadinessReport,
+    ) -> PortResult<()>;
     /// Marks cached readiness stale without requiring `dynamodb:DeleteItem`.
     async fn invalidate(&self, organization_id: Uuid, year: i32) -> PortResult<()>;
 }
@@ -113,6 +129,36 @@ pub trait ReadinessCache: Send + Sync {
 #[async_trait]
 pub trait OrganizationRepository: Send + Sync {
     async fn list_accessible(&self, ctx: &TenantContext) -> PortResult<Vec<Organization>>;
+    async fn resolve_membership(
+        &self,
+        user_id: Uuid,
+        organization_id: Uuid,
+    ) -> PortResult<Option<Role>>;
+}
+
+/// Outcome of an atomic DynamoDB idempotency claim (`ConditionExpression: attribute_not_exists(PK)`).
+#[derive(Debug, Clone)]
+pub enum IdempotencyClaim {
+    Claimed,
+    AlreadyExists(Option<serde_json::Value>),
+}
+
+/// DynamoDB-backed idempotency store (`PK=IDEM#<scope>#<key>`, `SK=META`, TTL `expires_at`).
+#[async_trait]
+pub trait IdempotencyStore: Send + Sync {
+    async fn try_claim(
+        &self,
+        scope: &str,
+        key: &str,
+        payload: &serde_json::Value,
+        ttl_seconds: i64,
+    ) -> PortResult<IdempotencyClaim>;
+}
+
+/// Plan gating port injected into operational write services.
+#[async_trait]
+pub trait PlanGate: Send + Sync {
+    async fn check(&self, ctx: &TenantContext, action: PlanAction) -> PortResult<()>;
 }
 
 #[async_trait]
@@ -361,4 +407,80 @@ pub trait CapaAuditRepository: Send + Sync {
         pin_hash: &str,
     ) -> PortResult<AuditRoom>;
     async fn revoke_audit_room(&self, ctx: &TenantContext, room_id: Uuid) -> PortResult<()>;
+}
+
+/// Phase 6: Billing & Subscription persistence (RLS-protected).
+#[async_trait]
+pub trait BillingRepository: Send + Sync {
+    async fn get_subscription_record(&self, ctx: &TenantContext) -> PortResult<SubscriptionRecord>;
+    async fn count_course_runs_for_plan(
+        &self,
+        ctx: &TenantContext,
+        plan: &str,
+        year: i16,
+    ) -> PortResult<i64>;
+    async fn count_users(&self, ctx: &TenantContext) -> PortResult<i64>;
+    async fn list_recent_events(
+        &self,
+        ctx: &TenantContext,
+        limit: i64,
+    ) -> PortResult<Vec<BillingEventRecord>>;
+    /// Applies a signed webhook event in an org-scoped RLS transaction.
+    /// Returns `Ok(true)` if newly inserted/applied, or `Ok(false)` on duplicate `(provider, external_event_id)`.
+    async fn apply_webhook_event(&self, mutation: &RecordBillingMutation) -> PortResult<bool>;
+}
+
+/// Phase 6: Consultant Multi-OTEC Portfolio queries (strictly membership-scoped + per-org RLS).
+#[async_trait]
+pub trait ConsultantRepository: Send + Sync {
+    async fn list_consultant_linked_orgs(
+        &self,
+        user_id: Uuid,
+    ) -> PortResult<Vec<ConsultantLinkedOrg>>;
+    async fn load_org_readiness_for_consultant(
+        &self,
+        user_id: Uuid,
+        organization_id: Uuid,
+        year: i16,
+    ) -> PortResult<ReadinessInput>;
+}
+
+/// Phase 6: Public pre-signup lead magnet persistence (`self_assessment_leads`, global non-tenant).
+#[async_trait]
+pub trait SelfAssessmentRepository: Send + Sync {
+    async fn find_by_idempotency_key(
+        &self,
+        idempotency_key: &str,
+    ) -> PortResult<Option<SelfAssessmentLeadRecord>>;
+    async fn insert_lead(
+        &self,
+        lead: &NewSelfAssessmentLead,
+    ) -> PortResult<SelfAssessmentLeadRecord>;
+    async fn find_by_report_token_hash(
+        &self,
+        report_token_hash: &str,
+    ) -> PortResult<Option<SelfAssessmentLeadRecord>>;
+}
+
+/// Snapshot of expiring/overdue NCh 2728 items for one OTEC (computed in isolated RLS tx).
+#[derive(Debug, Clone)]
+pub struct OrgReminderSnapshot {
+    pub organization_id: Uuid,
+    pub legal_name: String,
+    pub pending_relators: i64,
+    pub expiring_suppliers: i64,
+    pub due_capa_efficacy: i64,
+    pub overdue_capas: i64,
+    pub next_audit_date: Option<NaiveDate>,
+}
+
+/// Scheduled EventBridge daily reminders repository.
+#[async_trait]
+pub trait ReminderRepository: Send + Sync {
+    async fn list_active_organization_ids(&self) -> PortResult<Vec<Uuid>>;
+    async fn load_org_reminder_snapshot(
+        &self,
+        organization_id: Uuid,
+        today: NaiveDate,
+    ) -> PortResult<OrgReminderSnapshot>;
 }

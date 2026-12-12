@@ -38,6 +38,7 @@ import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import FolderOpenIcon from '@mui/icons-material/FolderOpen';
 import { api } from '@/api/endpoints';
 import { ApiError } from '@/api/client';
+import { UpgradePlanDialog } from '@/features/billing/UpgradePlanDialog';
 import type { Course, CourseRun, Modality } from '@/domain/nch2728';
 
 const MODALITY_LABELS: Record<Modality, string> = {
@@ -51,6 +52,7 @@ const RUN_STATUS_META: Record<
   { label: string; color: 'default' | 'info' | 'success' | 'error' }
 > = {
   planned: { label: 'Planificado', color: 'default' },
+  in_progress: { label: 'En Ejecución', color: 'info' },
   active: { label: 'En Ejecución', color: 'info' },
   closed: { label: 'Cerrado', color: 'success' },
   cancelled: { label: 'Cancelado', color: 'error' },
@@ -85,6 +87,7 @@ export function CoursesPage() {
 
   const [tab, setTab] = useState(0);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [upgradeModalReason, setUpgradeModalReason] = useState<string | null>(null);
 
   // Create Run dialog state
   const [runDialogOpen, setRunDialogOpen] = useState(false);
@@ -121,6 +124,22 @@ export function CoursesPage() {
     queryFn: () => api.listRelators({ limit: 100 }),
   });
 
+  const handleMutationError = (err: unknown) => {
+    if (
+      err instanceof ApiError &&
+      (err.status === 402 ||
+        err.code === 'PLAN_LIMIT_EXCEEDED' ||
+        err.code === 'TRIAL_EXPIRED')
+    ) {
+      setRunDialogOpen(false);
+      setCourseDialogOpen(false);
+      setUpgradeModalReason(err.message);
+      setActionError(err.message);
+      return;
+    }
+    setActionError(getErrorMessage(err));
+  };
+
   const createRunMutation = useMutation({
     mutationFn: () =>
       api.createCourseRun({
@@ -134,10 +153,11 @@ export function CoursesPage() {
       }),
     onSuccess: (res) => {
       void queryClient.invalidateQueries({ queryKey: ['course-runs'] });
+      void queryClient.invalidateQueries({ queryKey: ['billing-subscription'] });
       setRunDialogOpen(false);
       navigate(`/cursos/${res.course_run.id}`);
     },
-    onError: (err) => setActionError(getErrorMessage(err)),
+    onError: handleMutationError,
   });
 
   const saveCourseMutation = useMutation({
@@ -160,7 +180,7 @@ export function CoursesPage() {
       void queryClient.invalidateQueries({ queryKey: ['courses'] });
       setCourseDialogOpen(false);
     },
-    onError: (err) => setActionError(getErrorMessage(err)),
+    onError: handleMutationError,
   });
 
   const toggleCourseActiveMutation = useMutation({
@@ -168,7 +188,7 @@ export function CoursesPage() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['courses'] });
     },
-    onError: (err) => setActionError(getErrorMessage(err)),
+    onError: handleMutationError,
   });
 
   const openCreateCourse = () => {
@@ -284,7 +304,10 @@ export function CoursesPage() {
                     const pct = Math.round((done / total) * 100);
                     const relatorWarn =
                       run.relator_id && run.relator_status && run.relator_status !== 'habilitado';
-                    const statusInfo = RUN_STATUS_META[run.status];
+                    const statusInfo = RUN_STATUS_META[run.status] ?? {
+                      label: run.status,
+                      color: 'default' as const,
+                    };
 
                     return (
                       <TableRow
@@ -608,6 +631,12 @@ export function CoursesPage() {
           </Button>
         </DialogActions>
       </Dialog>
+
+      <UpgradePlanDialog
+        open={Boolean(upgradeModalReason)}
+        onClose={() => setUpgradeModalReason(null)}
+        reasonMessage={upgradeModalReason}
+      />
     </Stack>
   );
 }

@@ -26,8 +26,15 @@ pub struct AppConfig {
     pub evidence_bucket: String,
     pub jwt_issuer: String,
     pub jwt_audience: String,
+    pub jwt_secret: String,
     /// Header-based dev auth. Refused when `environment` is production.
     pub dev_auth: bool,
+    pub flow_api_key: String,
+    pub flow_secret_key: String,
+    pub mercado_pago_access_token: String,
+    pub mercado_pago_webhook_secret: String,
+    pub billing_uf_clp_rate: i32,
+    pub public_base_url: String,
 }
 
 impl fmt::Debug for AppConfig {
@@ -39,6 +46,13 @@ impl fmt::Debug for AppConfig {
             .field("db_password", &"<redacted>")
             .field("dynamodb_table_name", &self.dynamodb_table_name)
             .field("evidence_bucket", &self.evidence_bucket)
+            .field("jwt_secret", &"<redacted>")
+            .field("flow_api_key", &"<redacted>")
+            .field("flow_secret_key", &"<redacted>")
+            .field("mercado_pago_access_token", &"<redacted>")
+            .field("mercado_pago_webhook_secret", &"<redacted>")
+            .field("billing_uf_clp_rate", &self.billing_uf_clp_rate)
+            .field("public_base_url", &self.public_base_url)
             .finish_non_exhaustive()
     }
 }
@@ -57,6 +71,22 @@ const ENV_KEYS: [(&str, &str); 11] = [
     ("auth/jwt-audience", "AUTH_JWT_AUDIENCE"),
 ];
 
+const OPTIONAL_ENV_KEYS: [(&str, &str); 7] = [
+    ("auth/jwt-secret", "AUTH_JWT_SECRET"),
+    ("billing/flow-api-key", "FLOW_API_KEY"),
+    ("billing/flow-secret-key", "FLOW_SECRET_KEY"),
+    (
+        "billing/mercado-pago-access-token",
+        "MERCADO_PAGO_ACCESS_TOKEN",
+    ),
+    (
+        "billing/mercado-pago-webhook-secret",
+        "MERCADO_PAGO_WEBHOOK_SECRET",
+    ),
+    ("billing/uf-clp-rate", "BILLING_UF_CLP_RATE"),
+    ("app/public-base-url", "APP_PUBLIC_BASE_URL"),
+];
+
 impl AppConfig {
     /// `CONFIG_SOURCE=env` reads environment variables; otherwise SSM under `SSM_PREFIX`.
     pub async fn load() -> Result<Self, ConfigError> {
@@ -65,6 +95,7 @@ impl AppConfig {
         let params = if source == "env" {
             ENV_KEYS
                 .iter()
+                .chain(OPTIONAL_ENV_KEYS.iter())
                 .filter_map(|(k, e)| std::env::var(e).ok().map(|v| ((*k).to_owned(), v)))
                 .collect()
         } else {
@@ -89,10 +120,28 @@ impl AppConfig {
                 .filter(|v| !v.is_empty())
                 .ok_or(ConfigError::Missing(k))
         }
+        fn opt(p: &HashMap<String, String>, k: &'static str, default: &str) -> String {
+            p.get(k)
+                .map(|v| v.trim().to_owned())
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| default.to_owned())
+        }
         let environment = req(p, "app/environment")?;
         if dev_auth && environment == "prod" {
             return Err(ConfigError::Invalid("DEV_AUTH must not be enabled in prod"));
         }
+        let billing_uf_clp_rate: i32 = match p
+            .get("billing/uf-clp-rate")
+            .map(|v| v.trim())
+            .filter(|v| !v.is_empty())
+        {
+            Some(raw) => raw
+                .parse::<i32>()
+                .ok()
+                .filter(|&r| r > 0)
+                .ok_or(ConfigError::Invalid("billing/uf-clp-rate"))?,
+            None => 38_500,
+        };
         Ok(Self {
             cors_allowed_origins: req(p, "app/cors-allowed-origins")?
                 .split(',')
@@ -111,7 +160,14 @@ impl AppConfig {
             evidence_bucket: req(p, "s3/evidence-bucket")?,
             jwt_issuer: req(p, "auth/jwt-issuer")?,
             jwt_audience: req(p, "auth/jwt-audience")?,
+            jwt_secret: opt(p, "auth/jwt-secret", ""),
             dev_auth,
+            flow_api_key: opt(p, "billing/flow-api-key", ""),
+            flow_secret_key: opt(p, "billing/flow-secret-key", ""),
+            mercado_pago_access_token: opt(p, "billing/mercado-pago-access-token", ""),
+            mercado_pago_webhook_secret: opt(p, "billing/mercado-pago-webhook-secret", ""),
+            billing_uf_clp_rate,
+            public_base_url: opt(p, "app/public-base-url", "http://localhost:5173"),
         })
     }
 }
@@ -140,7 +196,27 @@ mod tests {
         let c = AppConfig::from_parameters(&params(), false).unwrap();
         assert_eq!(c.db_port, 5432);
         assert_eq!(c.cors_allowed_origins, vec!["https://a.cl", "https://b.cl"]);
+        assert_eq!(c.billing_uf_clp_rate, 38_500);
+        assert_eq!(c.public_base_url, "http://localhost:5173");
         assert!(!format!("{c:?}").contains("db_password: \"x\""));
+    }
+
+    #[test]
+    fn parses_optional_billing_keys_and_redacts_secrets() {
+        let mut p = params();
+        p.insert("billing/flow-secret-key".into(), "super-flow-secret".into());
+        p.insert(
+            "billing/mercado-pago-webhook-secret".into(),
+            "super-mp-secret".into(),
+        );
+        p.insert("billing/uf-clp-rate".into(), "39000".into());
+        p.insert("app/public-base-url".into(), "https://app.otecaldia.cl".into());
+        let c = AppConfig::from_parameters(&p, false).unwrap();
+        assert_eq!(c.billing_uf_clp_rate, 39_000);
+        assert_eq!(c.public_base_url, "https://app.otecaldia.cl");
+        let dbg = format!("{c:?}");
+        assert!(!dbg.contains("super-flow-secret"));
+        assert!(!dbg.contains("super-mp-secret"));
     }
 
     #[test]

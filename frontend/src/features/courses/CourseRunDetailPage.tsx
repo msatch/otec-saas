@@ -34,6 +34,7 @@ import LockIcon from '@mui/icons-material/Lock';
 import { api } from '@/api/endpoints';
 import { ApiError } from '@/api/client';
 import { QrCodeBox } from '@/components/QrCodeBox';
+import { UpgradePlanDialog } from '@/features/billing/UpgradePlanDialog';
 import type { DiplomaPayload, Participant, SurveyLinksResult } from '@/domain/nch2728';
 import { BulkParticipantsDialog } from './BulkParticipantsDialog';
 import { DiplomaPrintDialog } from './DiplomaPrintDialog';
@@ -55,6 +56,7 @@ export function CourseRunDetailPage() {
   const [surveyLinks, setSurveyLinks] = useState<SurveyLinksResult | null>(null);
   const [surveyDialogOpen, setSurveyDialogOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [upgradeModalReason, setUpgradeModalReason] = useState<string | null>(null);
   const [uploadingKind, setUploadingKind] = useState<'attendance' | 'grades' | null>(null);
 
   const attendanceInputRef = useRef<HTMLInputElement | null>(null);
@@ -91,13 +93,27 @@ export function CourseRunDetailPage() {
     onError: (err) => setActionError(getErrorMessage(err)),
   });
 
+  const handleWriteError = (err: unknown) => {
+    if (
+      err instanceof ApiError &&
+      (err.status === 402 ||
+        err.code === 'PLAN_LIMIT_EXCEEDED' ||
+        err.code === 'TRIAL_EXPIRED')
+    ) {
+      setUpgradeModalReason(err.message);
+      setActionError(err.message);
+      return;
+    }
+    setActionError(getErrorMessage(err));
+  };
+
   const closeRunMutation = useMutation({
     mutationFn: () => api.closeCourseRun(runId),
     onSuccess: () => {
       setActionError(null);
       invalidateAll();
     },
-    onError: (err) => setActionError(getErrorMessage(err)),
+    onError: handleWriteError,
   });
 
   const issueDiplomasMutation = useMutation({
@@ -108,7 +124,7 @@ export function CourseRunDetailPage() {
       setDiplomaDialogOpen(true);
       invalidateAll();
     },
-    onError: (err) => setActionError(getErrorMessage(err)),
+    onError: handleWriteError,
   });
 
   const surveyLinksMutation = useMutation({
@@ -118,7 +134,7 @@ export function CourseRunDetailPage() {
       setSurveyLinks(links);
       setSurveyDialogOpen(true);
     },
-    onError: (err) => setActionError(getErrorMessage(err)),
+    onError: handleWriteError,
   });
 
   const handleEvidenceUpload = async (kind: 'attendance' | 'grades', file: File) => {
@@ -493,6 +509,12 @@ export function CourseRunDetailPage() {
         open={diplomaDialogOpen}
         diplomas={diplomas}
         onClose={() => setDiplomaDialogOpen(false)}
+      />
+
+      <UpgradePlanDialog
+        open={Boolean(upgradeModalReason)}
+        onClose={() => setUpgradeModalReason(null)}
+        reasonMessage={upgradeModalReason}
       />
 
       {/* Survey Links QR Dialog */}

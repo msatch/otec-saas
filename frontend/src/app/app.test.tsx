@@ -6,6 +6,42 @@ import { AppRoutes } from './router';
 
 vi.mock('@/api/endpoints', () => ({
   api: {
+    organizations: vi.fn().mockResolvedValue([
+      {
+        id: 'org-demo',
+        slug: 'otec-demo',
+        legal_name: 'OTEC Demo SpA',
+        rut: '76.123.456-0',
+        role: 'owner',
+        plan: 'trial',
+        plan_status: 'trialing',
+      },
+    ]),
+    getSubscription: vi.fn().mockResolvedValue({
+      organization_id: 'org-demo',
+      plan: 'trial',
+      plan_name: 'Prueba Gratis',
+      plan_status: 'trialing',
+      price_uf: 0,
+      uf_clp_rate: 38500,
+      estimated_clp: 0,
+      billing_provider: null,
+      trial_starts_at: '2026-04-01T00:00:00Z',
+      trial_ends_at: '2026-04-15T00:00:00Z',
+      trial_days_remaining: 10,
+      current_period_start: null,
+      current_period_end: null,
+      is_blocked: false,
+      usage: { course_runs_used: 0, course_runs_limit: 2, users_used: 1, users_limit: 2 },
+      capabilities: { annual_zip_export: false, custom_diploma_template: false },
+      available_plans: [],
+      recent_events: [],
+    }),
+    publicGetSelfAssessmentQuestions: vi.fn().mockResolvedValue({
+      version: 'nch2728-2015-v1',
+      total_weight: 100,
+      questions: [],
+    }),
     getReadiness: vi.fn().mockResolvedValue({
       year: 2026,
       score: 88,
@@ -57,5 +93,20 @@ describe('app smoke', () => {
       </Providers>,
     );
     expect(await screen.findByText(/Excel Avanzado/)).toBeInTheDocument();
+  });
+
+  it('renders public autodiagnostico route', async () => {
+    render(
+      <Providers router={false}>
+        <MemoryRouter initialEntries={['/autodiagnostico']}>
+          <AppRoutes />
+        </MemoryRouter>
+      </Providers>,
+    );
+    expect(
+      await screen.findByText(
+        /Autodiagnóstico NCh 2728: ¿Tu OTEC pasa la auditoría de seguimiento hoy\?/i,
+      ),
+    ).toBeInTheDocument();
   });
 });

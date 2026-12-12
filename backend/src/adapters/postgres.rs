@@ -11,7 +11,7 @@ use uuid::Uuid;
 use crate::config::AppConfig;
 use crate::domain::entities::{Course, NewCourse, Organization};
 use crate::domain::nch2728::Modality;
-use crate::domain::tenant::TenantContext;
+use crate::domain::tenant::{Role, TenantContext};
 use crate::ports::{CourseRepository, OrganizationRepository, PortError, PortResult};
 
 pub type TxFuture<'c, T> = Pin<Box<dyn Future<Output = PortResult<T>> + Send + 'c>>;
@@ -88,11 +88,18 @@ impl PgRepository {
 #[async_trait]
 impl OrganizationRepository for PgRepository {
     async fn list_accessible(&self, ctx: &TenantContext) -> PortResult<Vec<Organization>> {
-        with_tenant_tx(&self.pool, ctx, |conn| {
+        let user_id = ctx.user_id;
+        with_tenant_tx(&self.pool, ctx, move |conn| {
             Box::pin(async move {
                 let rows = sqlx::query(
-                    "SELECT id, slug, legal_name, rut, sence_code FROM organizations ORDER BY legal_name",
+                    "SELECT o.id, o.slug, o.legal_name, o.brand_name, o.rut, o.sence_code, \
+                            m.role, o.plan, o.plan_status \
+                     FROM organizations o \
+                     JOIN memberships m ON m.organization_id = o.id \
+                     WHERE m.user_id = $1 \
+                     ORDER BY o.legal_name",
                 )
+                .bind(user_id)
                 .fetch_all(conn)
                 .await
                 .map_err(db_err)?;
@@ -102,13 +109,47 @@ impl OrganizationRepository for PgRepository {
                         id: r.get("id"),
                         slug: r.get("slug"),
                         legal_name: r.get("legal_name"),
+                        brand_name: r.get("brand_name"),
                         rut: r.get("rut"),
                         sence_code: r.get("sence_code"),
+                        role: r.get("role"),
+                        plan: r.get("plan"),
+                        plan_status: r.get("plan_status"),
                     })
                     .collect())
             })
         })
         .await
+    }
+
+    async fn resolve_membership(
+        &self,
+        user_id: Uuid,
+        organization_id: Uuid,
+    ) -> PortResult<Option<Role>> {
+        let mut tx = self.pool.begin().await.map_err(db_err)?;
+        sqlx::query("SELECT set_config('app.current_user_id', $1, true)")
+            .bind(user_id.to_string())
+            .execute(&mut *tx)
+            .await
+            .map_err(db_err)?;
+        let row = sqlx::query(
+            "SELECT role FROM memberships WHERE user_id = $1 AND organization_id = $2",
+        )
+        .bind(user_id)
+        .bind(organization_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db_err)?;
+        tx.commit().await.map_err(db_err)?;
+
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let role_str: String = row.get("role");
+        let role = Role::parse(&role_str)
+            .ok_or_else(|| PortError::Internal("unknown membership role in database".to_owned()))?;
+        Ok(Some(role))
     }
 }
 

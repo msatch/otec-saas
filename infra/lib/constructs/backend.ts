@@ -7,6 +7,7 @@ import * as apigw from 'aws-cdk-lib/aws-apigatewayv2';
 import * as integrations from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as s3 from 'aws-cdk-lib/aws-s3';
+import * as scheduler from 'aws-cdk-lib/aws-scheduler';
 import { Construct } from 'constructs';
 import { EnvConfig, prefix, ssmPrefix } from '../config/env';
 
@@ -21,6 +22,7 @@ export interface BackendConstructProps {
 export class BackendConstruct extends Construct {
   public readonly function: lambda.Function;
   public readonly httpApi: apigw.HttpApi;
+  public readonly dailyRemindersSchedule: scheduler.CfnSchedule;
 
   constructor(scope: Construct, id: string, props: BackendConstructProps) {
     super(scope, id);
@@ -105,7 +107,7 @@ export class BackendConstruct extends Construct {
       corsPreflight: {
         allowOrigins: config.corsAllowedOrigins,
         allowMethods: [apigw.CorsHttpMethod.ANY],
-        allowHeaders: ['authorization', 'content-type', 'x-organization-id'],
+        allowHeaders: ['authorization', 'content-type', 'x-organization-id', 'idempotency-key'],
         maxAge: cdk.Duration.hours(1),
       },
       defaultIntegration: new integrations.HttpLambdaIntegration('LambdaIntegration', this.function),
@@ -116,6 +118,36 @@ export class BackendConstruct extends Construct {
       stageName: '$default',
       autoDeploy: true,
       throttle: { rateLimit: 50, burstLimit: 100 },
+    });
+
+    // EventBridge Scheduler: daily NCh 2728 expiry alerts, 30-60d CAPA efficacy
+    // reminders, and audit countdown checks (08:00 America/Santiago).
+    const schedulerRole = new iam.Role(this, 'DailyRemindersRole', {
+      roleName: `${prefix(config.stage)}-daily-reminders-role`,
+      assumedBy: new iam.ServicePrincipal('scheduler.amazonaws.com'),
+      description: 'Invokes OTEC Al Dia Lambda for daily NCh 2728 reminders',
+    });
+    this.function.grantInvoke(schedulerRole);
+
+    this.dailyRemindersSchedule = new scheduler.CfnSchedule(this, 'DailyRemindersSchedule', {
+      name: `${prefix(config.stage)}-daily-reminders`,
+      description: 'Daily NCh 2728 expiry alerts, 30-60d CAPA efficacy reminders, and audit countdown checks',
+      scheduleExpression: 'cron(0 8 * * ? *)',
+      scheduleExpressionTimezone: 'America/Santiago',
+      flexibleTimeWindow: {
+        mode: 'FLEXIBLE',
+        maximumWindowInMinutes: 15,
+      },
+      state: 'ENABLED',
+      target: {
+        arn: this.function.functionArn,
+        roleArn: schedulerRole.roleArn,
+        input: JSON.stringify({ task: 'daily_reminders' }),
+        retryPolicy: {
+          maximumEventAgeInSeconds: 3600,
+          maximumRetryAttempts: 2,
+        },
+      },
     });
   }
 }

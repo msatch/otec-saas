@@ -1,8 +1,12 @@
 pub mod dynamodb;
 pub mod pg_audit_room;
+pub mod pg_billing;
 pub mod pg_capa;
+pub mod pg_consultant;
 pub mod pg_courses;
 pub mod pg_relators;
+pub mod pg_reminders;
+pub mod pg_self_assessment;
 pub mod pg_sgc;
 pub mod pg_surveys;
 pub mod postgres;

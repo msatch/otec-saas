@@ -4,22 +4,28 @@ use std::sync::Arc;
 
 use crate::adapters::dynamodb::DynamoStore;
 use crate::adapters::pg_audit_room::PgAuditRoomRepository;
+use crate::adapters::pg_billing::PgBillingRepository;
 use crate::adapters::pg_capa::PgCapaRepository;
+use crate::adapters::pg_consultant::PgConsultantRepository;
 use crate::adapters::pg_courses::PgCourseOpsRepository;
 use crate::adapters::pg_relators::PgRelatorSupplierRepository;
+use crate::adapters::pg_reminders::PgReminderRepository;
+use crate::adapters::pg_self_assessment::PgSelfAssessmentRepository;
 use crate::adapters::pg_sgc::PgSgcRepository;
 use crate::adapters::pg_surveys::PgSurveyRepository;
 use crate::adapters::postgres::{connect_lazy, PgRepository};
 use crate::adapters::s3::S3Evidence;
 use crate::application::audit_room::AuditRoomService;
+use crate::application::billing::{BillingConfig, BillingService};
 use crate::application::capa::CapaService;
+use crate::application::consultant::ConsultantService;
 use crate::application::courses::CourseOpsService;
 use crate::application::relators::RelatorSupplierService;
+use crate::application::reminders::ReminderService;
+use crate::application::self_assessment::SelfAssessmentService;
 use crate::application::sgc::SgcService;
 use crate::application::surveys::SurveyKpiService;
-use crate::application::{
-    AuditTrailService, EvidenceService, HealthService, OrganizationService, ReadinessService,
-};
+use crate::application::{AuditTrailService, EvidenceService, HealthService, OrganizationService};
 use crate::config::AppConfig;
 
 pub struct AppState {
@@ -27,7 +33,6 @@ pub struct AppState {
     pub health: HealthService,
     pub audit: Arc<AuditTrailService>,
     pub evidence: EvidenceService,
-    pub readiness: ReadinessService,
     pub organizations: OrganizationService,
     pub sgc: Arc<SgcService>,
     pub courses: Arc<CourseOpsService>,
@@ -35,6 +40,10 @@ pub struct AppState {
     pub surveys: Arc<SurveyKpiService>,
     pub capa: Arc<CapaService>,
     pub audit_room: Arc<AuditRoomService>,
+    pub billing: Arc<BillingService>,
+    pub consultant: Arc<ConsultantService>,
+    pub self_assessment: Arc<SelfAssessmentService>,
+    pub reminders: Arc<ReminderService>,
 }
 
 pub async fn build_state(config: AppConfig) -> Arc<AppState> {
@@ -55,7 +64,29 @@ pub async fn build_state(config: AppConfig) -> Arc<AppState> {
     let pg_surveys = Arc::new(PgSurveyRepository::new(pool.clone()));
     let pg_capa = Arc::new(PgCapaRepository::new(pool.clone()));
     let pg_audit_room = Arc::new(PgAuditRoomRepository::new(pool.clone()));
+    let pg_billing = Arc::new(PgBillingRepository::new(pool.clone()));
+    let pg_consultant = Arc::new(PgConsultantRepository::new(pool.clone()));
+    let pg_self_assessment = Arc::new(PgSelfAssessmentRepository::new(pool.clone()));
+    let pg_reminders = Arc::new(PgReminderRepository::new(pool.clone()));
     let audit = Arc::new(AuditTrailService::new(dynamo.clone()));
+
+    let billing = Arc::new(BillingService::new(
+        pg_billing,
+        dynamo.clone(),
+        dynamo.clone(),
+        BillingConfig::from(&config),
+    ));
+    let consultant = Arc::new(ConsultantService::new(pg_consultant));
+    let self_assessment = Arc::new(SelfAssessmentService::new(
+        pg_self_assessment,
+        dynamo.clone(),
+        dynamo.clone(),
+    ));
+    let reminders = Arc::new(ReminderService::new(
+        pg_reminders,
+        dynamo.clone(),
+        dynamo.clone(),
+    ));
 
     let sgc = Arc::new(SgcService::new(
         pg_sgc.clone(),
@@ -72,6 +103,7 @@ pub async fn build_state(config: AppConfig) -> Arc<AppState> {
         s3.clone(),
         audit.clone(),
         dynamo.clone(),
+        billing.clone(),
     ));
     let relators = Arc::new(RelatorSupplierService::new(
         pg_relators.clone(),
@@ -101,13 +133,13 @@ pub async fn build_state(config: AppConfig) -> Arc<AppState> {
         dynamo.clone(),
         dynamo.clone(),
         dynamo.clone(),
-        dynamo.clone(),
+        dynamo,
+        billing.clone(),
     ));
 
     Arc::new(AppState {
         health: HealthService::new(pool, config.environment.clone()),
         evidence: EvidenceService::new(s3),
-        readiness: ReadinessService::new(dynamo),
         organizations: OrganizationService::new(pg),
         audit,
         sgc,
@@ -116,6 +148,10 @@ pub async fn build_state(config: AppConfig) -> Arc<AppState> {
         surveys,
         capa,
         audit_room,
+        billing,
+        consultant,
+        self_assessment,
+        reminders,
         config,
     })
 }

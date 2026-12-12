@@ -207,9 +207,17 @@ export function SurveysPage() {
                     <TableCell>
                       <Chip
                         size="small"
-                        label={run.status}
+                        label={
+                          run.status === 'in_progress' || run.status === 'active'
+                            ? 'En Ejecución'
+                            : run.status === 'closed'
+                              ? 'Cerrado'
+                              : run.status === 'planned'
+                                ? 'Planificado'
+                                : run.status
+                        }
                         color={
-                          run.status === 'active'
+                          run.status === 'in_progress' || run.status === 'active'
                             ? 'info'
                             : run.status === 'closed'
                               ? 'success'
@@ -253,8 +261,14 @@ export function SurveysPage() {
           ) : surveyLinks ? (
             <Stack spacing={3}>
               <Alert severity="info">
-                Los enlaces vencen el{' '}
-                <strong>{new Date(surveyLinks.expires_at).toLocaleDateString('es-CL')}</strong>.
+                {surveyLinks.expires_at ? (
+                  <>
+                    Los enlaces vencen el{' '}
+                    <strong>{new Date(surveyLinks.expires_at).toLocaleDateString('es-CL')}</strong>.
+                  </>
+                ) : (
+                  'Enlaces de encuesta activos.'
+                )}
                 {selectedRun?.unlock_diploma_on_survey
                   ? ' Este curso desbloquea el diploma automáticamente al responder la encuesta con RUT.'
                   : ''}
@@ -273,11 +287,14 @@ export function SurveysPage() {
                   />
                   <Button
                     component="a"
-                    href={buildWhatsAppUrl(
-                      selectedRun?.course_name ?? 'Curso OTEC',
-                      toAbsoluteUrl(surveyLinks.participant_survey_url),
-                      'participante',
-                    )}
+                    href={
+                      surveyLinks.participant_whatsapp_url ||
+                      buildWhatsAppUrl(
+                        selectedRun?.course_name ?? 'Curso OTEC',
+                        toAbsoluteUrl(surveyLinks.participant_survey_url),
+                        'participante',
+                      )
+                    }
                     target="_blank"
                     rel="noopener noreferrer"
                     variant="contained"

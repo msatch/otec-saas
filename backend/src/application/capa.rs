@@ -367,8 +367,7 @@ mod tests {
     use super::*;
     use std::sync::Mutex;
 
-    use crate::domain::entities::{AuditRoom, CreateAuditRoomInput};
-    use crate::domain::nch2728::ReadinessScore;
+    use crate::domain::entities::{AuditRoom, CreateAuditRoomInput, ReadinessReport};
     use crate::domain::tenant::Role;
 
     struct FakeCapaRepo {
@@ -538,10 +537,10 @@ mod tests {
     struct FakeCache;
     #[async_trait]
     impl ReadinessCache for FakeCache {
-        async fn get(&self, _org: Uuid, _y: i32) -> PortResult<Option<ReadinessScore>> {
+        async fn get(&self, _org: Uuid, _y: i32) -> PortResult<Option<ReadinessReport>> {
             Ok(None)
         }
-        async fn put(&self, _org: Uuid, _y: i32, _s: &ReadinessScore) -> PortResult<()> {
+        async fn put(&self, _org: Uuid, _y: i32, _s: &ReadinessReport) -> PortResult<()> {
             Ok(())
         }
         async fn invalidate(&self, _org: Uuid, _y: i32) -> PortResult<()> {

@@ -29,6 +29,12 @@ pub enum ApiError {
     ValidationDetails { message: String, details: Value },
     #[error("rate limited")]
     RateLimited,
+    #[error("plan limit exceeded")]
+    PlanLimitExceeded { message: String, details: Value },
+    #[error("trial expired")]
+    TrialExpired(String),
+    #[error("invalid webhook signature")]
+    InvalidWebhookSignature,
     #[error("not implemented")]
     NotImplemented,
     #[error("unavailable")]
@@ -98,6 +104,24 @@ impl ApiError {
                 "Demasiados intentos. Intenta nuevamente en unos minutos.".to_owned(),
                 None,
             ),
+            Self::PlanLimitExceeded { message, details } => (
+                StatusCode::PAYMENT_REQUIRED,
+                "PLAN_LIMIT_EXCEEDED",
+                message.clone(),
+                Some(details.clone()),
+            ),
+            Self::TrialExpired(m) => (
+                StatusCode::PAYMENT_REQUIRED,
+                "TRIAL_EXPIRED",
+                m.clone(),
+                Some(json!({ "upgrade_url": "/suscripcion" })),
+            ),
+            Self::InvalidWebhookSignature => (
+                StatusCode::UNAUTHORIZED,
+                "INVALID_WEBHOOK_SIGNATURE",
+                "Firma de webhook inválida o ausente".to_owned(),
+                None,
+            ),
             Self::NotImplemented => (
                 StatusCode::NOT_IMPLEMENTED,
                 "NOT_IMPLEMENTED",
@@ -128,6 +152,11 @@ impl From<PortError> for ApiError {
             PortError::InvalidPin => Self::InvalidPin,
             PortError::TokenExpired => Self::TokenExpired,
             PortError::RateLimited => Self::RateLimited,
+            PortError::PlanLimitExceeded { message, details } => {
+                Self::PlanLimitExceeded { message, details }
+            }
+            PortError::TrialExpired(m) => Self::TrialExpired(m),
+            PortError::InvalidWebhookSignature => Self::InvalidWebhookSignature,
             PortError::Conflict(m) => Self::Conflict(m),
             PortError::Validation(m) => Self::Validation(m),
             PortError::Unavailable(detail) => {
@@ -216,6 +245,25 @@ mod tests {
         assert_eq!(
             ApiError::from(PortError::InvalidPin).parts().0,
             StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            ApiError::from(PortError::PlanLimitExceeded {
+                message: "Límite alcanzado".into(),
+                details: json!({ "plan": "trial", "limit_kind": "course_runs" }),
+            })
+            .parts()
+            .0,
+            StatusCode::PAYMENT_REQUIRED
+        );
+        assert_eq!(
+            ApiError::from(PortError::TrialExpired("Expirado".into()))
+                .parts()
+                .0,
+            StatusCode::PAYMENT_REQUIRED
+        );
+        assert_eq!(
+            ApiError::from(PortError::InvalidWebhookSignature).parts().0,
+            StatusCode::UNAUTHORIZED
         );
     }
 }

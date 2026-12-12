@@ -58,12 +58,24 @@ test('data: evidence bucket private + versioned', () => {
   });
 });
 
-test('data: SSM parameters', () => {
+test('data: SSM parameters including otec_app separation and Phase 6 billing', () => {
   template.hasResourceProperties('AWS::SSM::Parameter', { Name: '/otec-aldia/prod/db/host' });
+  template.hasResourceProperties('AWS::SSM::Parameter', {
+    Name: '/otec-aldia/prod/db/username',
+    Value: 'otec_app',
+  });
+  template.hasResourceProperties('AWS::SSM::Parameter', {
+    Name: '/otec-aldia/prod/db/admin-username',
+    Value: 'otec_admin',
+  });
   template.hasResourceProperties('AWS::SSM::Parameter', { Name: '/otec-aldia/prod/dynamodb/table-name' });
+  template.hasResourceProperties('AWS::SSM::Parameter', {
+    Name: '/otec-aldia/prod/billing/uf-clp-rate',
+    Value: '38500',
+  });
 });
 
-test('backend: lambda arm64 provided.al2023 + LogGroup + HTTP API CORS', () => {
+test('backend: lambda arm64 provided.al2023 + LogGroup + HTTP API CORS + EventBridge Scheduler', () => {
   template.hasResourceProperties('AWS::Lambda::Function', {
     Runtime: 'provided.al2023',
     Architectures: ['arm64'],
@@ -78,7 +90,26 @@ test('backend: lambda arm64 provided.al2023 + LogGroup + HTTP API CORS', () => {
   template.hasResourceProperties('AWS::ApiGatewayV2::Api', {
     ProtocolType: 'HTTP',
     CorsConfiguration: Match.objectLike({
-      AllowHeaders: Match.arrayWith(['authorization', 'content-type', 'x-organization-id']),
+      AllowHeaders: Match.arrayWith(['authorization', 'content-type', 'x-organization-id', 'idempotency-key']),
+    }),
+  });
+  template.hasResourceProperties('AWS::Scheduler::Schedule', {
+    Name: 'otec-aldia-prod-daily-reminders',
+    ScheduleExpression: 'cron(0 8 * * ? *)',
+    ScheduleExpressionTimezone: 'America/Santiago',
+    State: 'ENABLED',
+    Target: Match.objectLike({
+      Input: JSON.stringify({ task: 'daily_reminders' }),
+    }),
+  });
+  template.hasResourceProperties('AWS::IAM::Role', {
+    RoleName: 'otec-aldia-prod-daily-reminders-role',
+    AssumeRolePolicyDocument: Match.objectLike({
+      Statement: Match.arrayWith([
+        Match.objectLike({
+          Principal: { Service: 'scheduler.amazonaws.com' },
+        }),
+      ]),
     }),
   });
 });
@@ -96,6 +127,7 @@ test('frontend: CloudFront OAC, SPA function, no global errorResponses, and /api
     }),
   });
   template.hasResourceProperties('AWS::SSM::Parameter', { Name: '/otec-aldia/prod/cloudfront/distribution-id' });
+  template.hasResourceProperties('AWS::SSM::Parameter', { Name: '/otec-aldia/prod/app/public-base-url' });
 });
 
 test('cicd: OIDC role scoped to repo, supports existingOidcProviderArn (context & env), vpcIsolated, and includeCicdOidc=false', () => {
@@ -166,6 +198,7 @@ test('tags: every taggable resource has Name=otec-stack-{resource_name} with dis
   expect(values).toContain('otec-stack-backend-api-lambda');
   expect(values).toContain('otec-stack-backend-api-logs');
   expect(values).toContain('otec-stack-backend-http-api');
+  expect(values).toContain('otec-stack-backend-daily-reminders-role');
   expect(values).toContain('otec-stack-frontend-bucket');
   expect(values).toContain('otec-stack-frontend-cdn');
   expect(values).toContain('otec-stack-cicd-oidc-deploy-role');

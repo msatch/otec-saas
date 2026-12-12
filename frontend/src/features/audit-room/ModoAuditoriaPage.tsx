@@ -32,7 +32,12 @@ import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import CheckIcon from '@mui/icons-material/Check';
 import BlockIcon from '@mui/icons-material/Block';
+import FolderZipIcon from '@mui/icons-material/FolderZip';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { api } from '@/api/endpoints';
+import { ApiError } from '@/api/client';
+import { useTenant } from '@/app/TenantContext';
+import { UpgradePlanDialog } from '@/features/billing/UpgradePlanDialog';
 import { CLAUSE_LABELS, type CreateAuditRoomResult, type TrafficLight } from '@/domain/nch2728';
 
 const TRAFFIC_COLOR: Record<TrafficLight, 'success' | 'warning' | 'error'> = {
@@ -49,6 +54,7 @@ function toAbsoluteUrl(pathOrUrl: string): string {
 export function ModoAuditoriaPage() {
   const currentYear = new Date().getFullYear();
   const queryClient = useQueryClient();
+  const { activeOrganizationId, canManageBilling } = useTenant();
 
   const [createOpen, setCreateOpen] = useState(false);
   const [auditorLabel, setAuditorLabel] = useState('');
@@ -57,6 +63,10 @@ export function ModoAuditoriaPage() {
   const [pin, setPin] = useState('');
   const [createdRoom, setCreatedRoom] = useState<CreateAuditRoomResult | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const [upgradeModalReason, setUpgradeModalReason] = useState<string | null>(null);
+  const [upgradeInitialPlan, setUpgradeInitialPlan] = useState<'base' | 'pro'>('base');
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [exportingZip, setExportingZip] = useState(false);
 
   const readinessQuery = useQuery({
     queryKey: ['readiness', currentYear],
@@ -66,6 +76,16 @@ export function ModoAuditoriaPage() {
   const roomsQuery = useQuery({
     queryKey: ['audit-rooms'],
     queryFn: () => api.listAuditRooms(),
+  });
+
+  const subQuery = useQuery({
+    queryKey: ['billing-subscription', activeOrganizationId],
+    queryFn: async () => {
+      if (typeof api.getSubscription !== 'function') return null;
+      return api.getSubscription();
+    },
+    staleTime: 60_000,
+    retry: false,
   });
 
   const createRoomMutation = useMutation({
@@ -81,6 +101,18 @@ export function ModoAuditoriaPage() {
       setCreatedRoom(res);
       setAuditorLabel('');
       setPin('');
+    },
+    onError: (err) => {
+      if (
+        err instanceof ApiError &&
+        (err.status === 402 ||
+          err.code === 'PLAN_LIMIT_EXCEEDED' ||
+          err.code === 'TRIAL_EXPIRED')
+      ) {
+        setCreateOpen(false);
+        setUpgradeInitialPlan('base');
+        setUpgradeModalReason(err.message);
+      }
     },
   });
 
@@ -103,7 +135,50 @@ export function ModoAuditoriaPage() {
 
   const readiness = readinessQuery.data;
   const rooms = roomsQuery.data?.data ?? [];
+  const sub = subQuery.data;
+  const canExportZip = sub ? sub.capabilities.annual_zip_export : true;
   const pinValid = /^\d{6}$/.test(pin);
+
+  const handleExportAnnualZip = async () => {
+    setExportError(null);
+    if (!canExportZip) {
+      setUpgradeInitialPlan('pro');
+      setUpgradeModalReason(
+        'El Archivo ZIP Anual 1-Clic de evidencias (Cláusulas 4–10) está disponible en Plan OTEC Pro (3,0 UF/mes).',
+      );
+      return;
+    }
+    setExportingZip(true);
+    try {
+      const blob = await api.exportAnnualAuditZip(currentYear);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `evidencias-nch2728-${currentYear}.zip`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      if (
+        err instanceof ApiError &&
+        (err.status === 402 ||
+          err.code === 'PLAN_LIMIT_EXCEEDED' ||
+          err.code === 'TRIAL_EXPIRED')
+      ) {
+        setUpgradeInitialPlan('pro');
+        setUpgradeModalReason(err.message);
+        return;
+      }
+      setExportError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo generar el archivo ZIP anual de evidencias.',
+      );
+    } finally {
+      setExportingZip(false);
+    }
+  };
 
   return (
     <Stack spacing={3}>
@@ -252,6 +327,43 @@ export function ModoAuditoriaPage() {
             </Box>
           </Stack>
         ) : null}
+      </Paper>
+
+      {/* Archivo Anual de Evidencias (ZIP — Plan Pro) */}
+      <Paper variant="outlined" sx={{ p: 3 }}>
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          justifyContent="space-between"
+          alignItems={{ xs: 'flex-start', sm: 'center' }}
+          spacing={2}
+        >
+          <Box>
+            <Stack direction="row" spacing={1} alignItems="center">
+              <Typography variant="h6">Archivo Anual de Evidencias (ZIP 1-Clic)</Typography>
+              {!canExportZip && (
+                <Chip size="small" label="Plan Pro" color="secondary" variant="outlined" />
+              )}
+            </Stack>
+            <Typography variant="body2" color="text.secondary">
+              Exporta en un solo archivo ZIP estructurado (Cláusulas 4–10) todas las evidencias del
+              ciclo {currentYear} para respaldo de 3 años y Auditoría de Seguimiento.
+            </Typography>
+          </Box>
+          <Button
+            variant={canExportZip ? 'contained' : 'outlined'}
+            size="small"
+            startIcon={canExportZip ? <FolderZipIcon /> : <LockOutlinedIcon />}
+            disabled={exportingZip || subQuery.isLoading}
+            onClick={() => void handleExportAnnualZip()}
+          >
+            {exportingZip ? 'Generando ZIP…' : `Exportar ZIP ${currentYear}`}
+          </Button>
+        </Stack>
+        {exportError && (
+          <Alert severity="error" sx={{ mt: 2 }} onClose={() => setExportError(null)}>
+            {exportError}
+          </Alert>
+        )}
       </Paper>
 
       {/* Sala de Auditoría Manager */}
@@ -434,6 +546,17 @@ export function ModoAuditoriaPage() {
           )}
         </DialogActions>
       </Dialog>
+
+      <UpgradePlanDialog
+        open={Boolean(upgradeModalReason)}
+        onClose={() => setUpgradeModalReason(null)}
+        initialPlan={upgradeInitialPlan}
+        availablePlans={sub?.available_plans}
+        ufClpRate={sub?.uf_clp_rate}
+        currentPlan={sub?.plan}
+        canManageBilling={canManageBilling}
+        reasonMessage={upgradeModalReason}
+      />
     </Stack>
   );
 }

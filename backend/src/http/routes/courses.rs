@@ -22,7 +22,8 @@ type Shared = State<Arc<AppState>>;
 
 #[derive(Debug, Deserialize)]
 struct BulkParticipantsRequest {
-    rows: Vec<BulkParticipantRow>,
+    #[serde(alias = "rows")]
+    participants: Vec<BulkParticipantRow>,
 }
 
 async fn list_courses(State(s): Shared, Tenant(ctx): Tenant) -> Result<Json<Value>, ApiError> {
@@ -126,7 +127,7 @@ async fn bulk_import_participants(
 ) -> Result<Json<Value>, ApiError> {
     let result = s
         .courses
-        .bulk_import_participants(&ctx, id, req.rows)
+        .bulk_import_participants(&ctx, id, req.participants)
         .await?;
     Ok(Json(json!({ "data": result })))
 }

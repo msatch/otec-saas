@@ -8,16 +8,18 @@ use uuid::Uuid;
 
 use crate::adapters::dynamodb::hash_token;
 use crate::domain::audit::AuditEvent;
+use crate::domain::billing::PlanAction;
 use crate::domain::entities::{
     AuditRoom, AuditRoomBundle, AuditRoomPublicMeta, CreateAuditRoomInput, CreatedAuditRoom,
     ReadinessReport, TokenKind, TokenRecord,
 };
-use crate::domain::nch2728::{ClauseReadiness, ReadinessScore};
+use crate::domain::pdf::{render_audit_export_summary_pdf, AuditSummaryCounts};
 use crate::domain::readiness::{compute_readiness_score, hash_pin, verify_pin, ReadinessInput};
 use crate::domain::tenant::TenantContext;
+use crate::domain::zip::{build_zip, ZipEntry};
 use crate::ports::{
-    AuditEventStore, CapaAuditRepository, PortError, PortResult, RateLimiter, ReadinessCache,
-    TokenStore,
+    AuditEventStore, CapaAuditRepository, PlanGate, PortError, PortResult, RateLimiter,
+    ReadinessCache, TokenStore,
 };
 
 /// Read-only aggregation queries for Readiness Engine and public Sala de Auditoría.
@@ -49,6 +51,7 @@ pub struct AuditRoomService {
     rate_limiter: Arc<dyn RateLimiter>,
     audit: Arc<dyn AuditEventStore>,
     readiness_cache: Arc<dyn ReadinessCache>,
+    plan_gate: Arc<dyn PlanGate>,
 }
 
 impl AuditRoomService {
@@ -59,6 +62,7 @@ impl AuditRoomService {
         rate_limiter: Arc<dyn RateLimiter>,
         audit: Arc<dyn AuditEventStore>,
         readiness_cache: Arc<dyn ReadinessCache>,
+        plan_gate: Arc<dyn PlanGate>,
     ) -> Self {
         Self {
             repo,
@@ -67,6 +71,7 @@ impl AuditRoomService {
             rate_limiter,
             audit,
             readiness_cache,
+            plan_gate,
         }
     }
 
@@ -76,31 +81,150 @@ impl AuditRoomService {
         year: Option<i16>,
     ) -> PortResult<ReadinessReport> {
         let y = year.unwrap_or_else(|| Utc::now().year() as i16);
+        if let Ok(Some(cached)) = self.readiness_cache.get(ctx.organization_id, i32::from(y)).await
+        {
+            return Ok(cached);
+        }
+
         let input = self.data.load_readiness_input(ctx, y).await?;
         let report = compute_readiness_score(&input);
 
-        let cached_score = ReadinessScore {
-            overall: report.score,
-            by_clause: report
-                .clauses
-                .iter()
-                .map(|c| ClauseReadiness {
-                    clause: c.clause,
-                    score: if c.max_score > 0 {
-                        u8::try_from((u32::from(c.score) * 100) / u32::from(c.max_score))
-                            .unwrap_or(100)
-                    } else {
-                        100
-                    },
-                })
-                .collect(),
-        };
         let _ = self
             .readiness_cache
-            .put(ctx.organization_id, i32::from(y), &cached_score)
+            .put(ctx.organization_id, i32::from(y), &report)
             .await;
 
         Ok(report)
+    }
+
+    /// Generates a deterministic 1-click annual Audit Evidence ZIP structured strictly by
+    /// NCh 2728:2015 Clauses 4–10 (gated by Pro capability `annual_zip_export`).
+    pub async fn export_annual_zip(
+        &self,
+        ctx: &TenantContext,
+        year: Option<i16>,
+    ) -> PortResult<(String, Vec<u8>)> {
+        self.plan_gate.check(ctx, PlanAction::AnnualZipExport).await?;
+
+        let y = year.unwrap_or_else(|| Utc::now().year() as i16);
+        let report = self.get_readiness(ctx, Some(y)).await?;
+        let mut bundle = self
+            .data
+            .load_audit_room_bundle(ctx.organization_id, y)
+            .await?;
+        bundle.audit_events = self.audit.list_recent(ctx.organization_id, 500).await?;
+
+        let counts = AuditSummaryCounts {
+            sgc_documents: bundle.sgc_documents.len(),
+            course_runs: bundle.course_runs.len(),
+            relators: bundle.relators.len(),
+            suppliers: bundle.suppliers.len(),
+            non_conformities: bundle.non_conformities.len(),
+            internal_audits: bundle.internal_audits.len(),
+            management_reviews: bundle.management_reviews.len(),
+            audit_events: bundle.audit_events.len(),
+        };
+
+        let summary_pdf = render_audit_export_summary_pdf(&bundle.organization, &report, &counts);
+
+        let docs_cl45: Vec<_> = bundle
+            .sgc_documents
+            .iter()
+            .filter(|d| matches!(d.clause, 4 | 5))
+            .collect();
+        let docs_cl6: Vec<_> = bundle
+            .sgc_documents
+            .iter()
+            .filter(|d| d.clause == 6)
+            .collect();
+        let docs_cl7: Vec<_> = bundle
+            .sgc_documents
+            .iter()
+            .filter(|d| d.clause == 7)
+            .collect();
+
+        let entries = vec![
+            ZipEntry {
+                name: "00_Resumen_Ejecutivo/informe-readiness-nch2728.pdf".to_owned(),
+                data: summary_pdf,
+            },
+            ZipEntry {
+                name: "00_Resumen_Ejecutivo/readiness.json".to_owned(),
+                data: to_json_bytes(&report)?,
+            },
+            ZipEntry {
+                name: "04_Contexto/organizacion.json".to_owned(),
+                data: to_json_bytes(&bundle.organization)?,
+            },
+            ZipEntry {
+                name: "05_Liderazgo/documentos_cl4_5.json".to_owned(),
+                data: to_json_bytes(&docs_cl45)?,
+            },
+            ZipEntry {
+                name: "06_Planificacion/objetivos_y_documentos_cl6.json".to_owned(),
+                data: to_json_bytes(&json!({
+                    "objectives": &bundle.kpi_summary.objectives,
+                    "documents": docs_cl6,
+                }))?,
+            },
+            ZipEntry {
+                name: "07_Apoyo/relatores.json".to_owned(),
+                data: to_json_bytes(&bundle.relators)?,
+            },
+            ZipEntry {
+                name: "07_Apoyo/proveedores.json".to_owned(),
+                data: to_json_bytes(&bundle.suppliers)?,
+            },
+            ZipEntry {
+                name: "07_Apoyo/lista_maestra_cl7.json".to_owned(),
+                data: to_json_bytes(&docs_cl7)?,
+            },
+            ZipEntry {
+                name: "08_Operacion/carpetas_curso.json".to_owned(),
+                data: to_json_bytes(&bundle.course_runs)?,
+            },
+            ZipEntry {
+                name: "09_Evaluacion/kpis_encuestas.json".to_owned(),
+                data: to_json_bytes(&bundle.kpi_summary)?,
+            },
+            ZipEntry {
+                name: "09_Evaluacion/auditorias_internas.json".to_owned(),
+                data: to_json_bytes(&bundle.internal_audits)?,
+            },
+            ZipEntry {
+                name: "09_Evaluacion/revision_direccion.json".to_owned(),
+                data: to_json_bytes(&bundle.management_reviews)?,
+            },
+            ZipEntry {
+                name: "10_Mejora/no_conformidades_capa.json".to_owned(),
+                data: to_json_bytes(&bundle.non_conformities)?,
+            },
+            ZipEntry {
+                name: "99_Trazabilidad/audit_events.json".to_owned(),
+                data: to_json_bytes(&bundle.audit_events)?,
+            },
+        ];
+
+        let zip_bytes = build_zip(&entries, report.computed_at);
+
+        let event = AuditEvent::new(
+            ctx.organization_id,
+            9,
+            "audit_annual_zip_exported",
+            Some(ctx.user_id),
+            "audit_export",
+            &format!("cycle-{y}"),
+            json!({
+                "cycle_year": y,
+                "readiness_score": report.score,
+                "files_count": entries.len(),
+                "bytes": zip_bytes.len(),
+            }),
+        );
+        self.audit.append(&event).await?;
+
+        let slug = &bundle.organization.slug;
+        Ok((format!("evidencia-nch2728-{slug}-{y}.zip"), zip_bytes))
     }
 
     pub async fn list_audit_rooms(&self, ctx: &TenantContext) -> PortResult<Vec<AuditRoom>> {
@@ -112,6 +236,7 @@ impl AuditRoomService {
         ctx: &TenantContext,
         input: CreateAuditRoomInput,
     ) -> PortResult<CreatedAuditRoom> {
+        self.plan_gate.check(ctx, PlanAction::CreateAuditRoom).await?;
         let pin = input.pin.trim();
         if pin.len() != 6 || !pin.chars().all(|c| c.is_ascii_digit()) {
             return Err(PortError::Validation(
@@ -227,6 +352,10 @@ fn random_token_hex() -> String {
     let mut bytes = [0u8; 32];
     rand::thread_rng().fill_bytes(&mut bytes);
     hex::encode(bytes)
+}
+
+fn to_json_bytes<T: serde::Serialize>(val: &T) -> PortResult<Vec<u8>> {
+    serde_json::to_vec_pretty(val).map_err(|e| PortError::Internal(e.to_string()))
 }
 
 #[cfg(test)]
@@ -358,6 +487,7 @@ mod tests {
             _year: i16,
         ) -> PortResult<ReadinessInput> {
             Ok(ReadinessInput {
+                year: _year,
                 onboarding_completed: true,
                 has_approved_pol_and_mtz: true,
                 has_quality_objectives: true,
@@ -419,8 +549,9 @@ mod tests {
                 course_runs: vec![],
                 relators: vec![],
                 suppliers: vec![],
-                kpis: KpiSummary {
+                kpi_summary: KpiSummary {
                     year: cycle_year,
+                    kpis: vec![],
                     participant_satisfaction: Some(92.0),
                     client_satisfaction: None,
                     folder_completeness: Some(100.0),
@@ -490,18 +621,40 @@ mod tests {
         }
     }
 
-    struct FakeCache(Mutex<Option<ReadinessScore>>);
+    struct FakeCache(Mutex<Option<ReadinessReport>>);
     #[async_trait]
     impl ReadinessCache for FakeCache {
-        async fn get(&self, _org: Uuid, _y: i32) -> PortResult<Option<ReadinessScore>> {
+        async fn get(&self, _org: Uuid, _y: i32) -> PortResult<Option<ReadinessReport>> {
             Ok(self.0.lock().unwrap().clone())
         }
-        async fn put(&self, _org: Uuid, _y: i32, s: &ReadinessScore) -> PortResult<()> {
+        async fn put(&self, _org: Uuid, _y: i32, s: &ReadinessReport) -> PortResult<()> {
             *self.0.lock().unwrap() = Some(s.clone());
             Ok(())
         }
         async fn invalidate(&self, _org: Uuid, _y: i32) -> PortResult<()> {
             *self.0.lock().unwrap() = None;
+            Ok(())
+        }
+    }
+
+    struct FakePlanGate {
+        allow_zip: bool,
+    }
+    #[async_trait]
+    impl PlanGate for FakePlanGate {
+        async fn check(&self, _ctx: &TenantContext, action: PlanAction) -> PortResult<()> {
+            if action == PlanAction::AnnualZipExport && !self.allow_zip {
+                return Err(PortError::PlanLimitExceeded {
+                    message: "Pro requerido".to_owned(),
+                    details: json!({
+                        "plan": "base",
+                        "limit_kind": "annual_zip_export",
+                        "current": 0,
+                        "max": 0,
+                        "upgrade_url": "/suscripcion"
+                    }),
+                });
+            }
             Ok(())
         }
     }
@@ -520,6 +673,7 @@ mod tests {
             }),
             audit,
             cache.clone(),
+            Arc::new(FakePlanGate { allow_zip: true }),
         );
         let ctx = TenantContext {
             organization_id: Uuid::new_v4(),
@@ -527,11 +681,23 @@ mod tests {
             role: Role::Owner,
         };
 
-        // Readiness caches score in DynamoDB
+        // Readiness caches full ReadinessReport in DynamoDB and reads it on subsequent call
         let report = svc.get_readiness(&ctx, Some(2026)).await.unwrap();
+        assert_eq!(report.year, 2026);
         assert_eq!(report.score, 100);
         assert_eq!(report.traffic_light, "verde");
-        assert_eq!(cache.0.lock().unwrap().as_ref().unwrap().overall, 100);
+        assert_eq!(cache.0.lock().unwrap().as_ref().unwrap().score, 100);
+        let cached = svc.get_readiness(&ctx, Some(2026)).await.unwrap();
+        assert_eq!(cached.computed_at, report.computed_at);
+
+        // Pro annual ZIP export produces valid PKZIP with embedded %PDF-1.4 summary
+        let (zip_name, zip_bytes) = svc.export_annual_zip(&ctx, Some(2026)).await.unwrap();
+        assert_eq!(zip_name, "evidencia-nch2728-otec-chile-2026.zip");
+        assert!(zip_bytes.starts_with(b"PK\x03\x04"));
+        let zip_text = String::from_utf8_lossy(&zip_bytes);
+        assert!(zip_text.contains("%PDF-1.4"));
+        assert!(zip_text.contains("04_Contexto/organizacion.json"));
+        assert!(zip_text.contains("10_Mejora/no_conformidades_capa.json"));
 
         // Create PIN-protected audit room
         let created = svc
@@ -552,13 +718,13 @@ mod tests {
             .unwrap()
             .to_owned();
 
-        // Valid PIN unlocks full bundle with audit_events
+        // Valid PIN unlocks full bundle with audit_events (export + room_created = 2)
         let bundle = svc
             .unlock_public_audit_room(&raw_token, "654321")
             .await
             .unwrap();
         assert_eq!(bundle.organization.legal_name, "OTEC Chile SpA");
-        assert_eq!(bundle.audit_events.len(), 1);
+        assert_eq!(bundle.audit_events.len(), 2);
 
         // 4 more wrong PIN attempts -> InvalidPin; 6th total attempt -> RateLimited
         for _ in 0..4 {
@@ -573,5 +739,27 @@ mod tests {
             .await
             .unwrap_err();
         assert!(matches!(err, PortError::RateLimited));
+    }
+
+    #[tokio::test]
+    async fn annual_zip_export_requires_pro_capability() {
+        let svc = AuditRoomService::new(
+            Arc::new(FakeRepo),
+            Arc::new(FakeData),
+            Arc::new(FakeTokens(Mutex::new(HashMap::new()))),
+            Arc::new(FakeLimiter {
+                hits: Mutex::new(0),
+            }),
+            Arc::new(FakeAudit(Mutex::new(vec![]))),
+            Arc::new(FakeCache(Mutex::new(None))),
+            Arc::new(FakePlanGate { allow_zip: false }),
+        );
+        let ctx = TenantContext {
+            organization_id: Uuid::new_v4(),
+            user_id: Uuid::new_v4(),
+            role: Role::Owner,
+        };
+        let err = svc.export_annual_zip(&ctx, Some(2026)).await.unwrap_err();
+        assert!(matches!(err, PortError::PlanLimitExceeded { .. }));
     }
 }

@@ -4,6 +4,7 @@
 //! - tokens: `PK=TOKEN#<sha256>`, `SK=META`, optional TTL attribute `expires_at` (epoch seconds)
 //! - readiness cache: `PK=ORG#<org>#READINESS`, `SK=CYCLE#<year>` (invalidated via stale marker)
 //! - rate limits: `PK=RATELIMIT#<scope>#<key>`, `SK=WIN#<epoch_minute>`, TTL `expires_at`
+//! - idempotency: `PK=IDEM#<scope>#<key>`, `SK=META`, TTL `expires_at`
 
 use async_trait::async_trait;
 use aws_sdk_dynamodb::types::{AttributeValue, ReturnValue};
@@ -13,10 +14,11 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::domain::audit::AuditEvent;
-use crate::domain::entities::TokenRecord;
-use crate::domain::nch2728::{is_valid_clause_ref, ReadinessScore};
+use crate::domain::entities::{ReadinessReport, TokenRecord};
+use crate::domain::nch2728::is_valid_clause_ref;
 use crate::ports::{
-    AuditEventStore, PortError, PortResult, RateLimiter, ReadinessCache, TokenStore,
+    AuditEventStore, IdempotencyClaim, IdempotencyStore, PortError, PortResult, RateLimiter,
+    ReadinessCache, TokenStore,
 };
 
 pub const GSI1: &str = "GSI1";
@@ -227,7 +229,7 @@ impl RateLimiter for DynamoStore {
 
 #[async_trait]
 impl ReadinessCache for DynamoStore {
-    async fn get(&self, organization_id: Uuid, year: i32) -> PortResult<Option<ReadinessScore>> {
+    async fn get(&self, organization_id: Uuid, year: i32) -> PortResult<Option<ReadinessReport>> {
         let out = self
             .client
             .get_item()
@@ -264,10 +266,10 @@ impl ReadinessCache for DynamoStore {
         &self,
         organization_id: Uuid,
         year: i32,
-        score: &ReadinessScore,
+        report: &ReadinessReport,
     ) -> PortResult<()> {
         let payload =
-            serde_json::to_string(score).map_err(|e| PortError::Internal(e.to_string()))?;
+            serde_json::to_string(report).map_err(|e| PortError::Internal(e.to_string()))?;
         let ttl = Utc::now().timestamp() + 300;
         self.client
             .put_item()
@@ -298,6 +300,58 @@ impl ReadinessCache for DynamoStore {
             .await
             .map_err(unavailable)?;
         Ok(())
+    }
+}
+
+#[async_trait]
+impl IdempotencyStore for DynamoStore {
+    async fn try_claim(
+        &self,
+        scope: &str,
+        key: &str,
+        payload: &serde_json::Value,
+        ttl_seconds: i64,
+    ) -> PortResult<IdempotencyClaim> {
+        let pk = format!("IDEM#{scope}#{key}");
+        let raw_payload =
+            serde_json::to_string(payload).map_err(|e| PortError::Internal(e.to_string()))?;
+        let ttl = Utc::now().timestamp() + ttl_seconds.max(60);
+
+        let put_res = self
+            .client
+            .put_item()
+            .table_name(&self.table)
+            .item("PK", s(pk.clone()))
+            .item("SK", s("META"))
+            .item("entity", s("idempotency"))
+            .item("payload", s(raw_payload))
+            .item("expires_at", AttributeValue::N(ttl.to_string()))
+            .condition_expression("attribute_not_exists(PK)")
+            .send()
+            .await;
+
+        match put_res {
+            Ok(_) => Ok(IdempotencyClaim::Claimed),
+            Err(e)
+                if e.as_service_error()
+                    .is_some_and(|se| se.is_conditional_check_failed_exception()) =>
+            {
+                let existing = self
+                    .client
+                    .get_item()
+                    .table_name(&self.table)
+                    .key("PK", s(pk))
+                    .key("SK", s("META"))
+                    .send()
+                    .await
+                    .map_err(unavailable)?;
+                let parsed = existing
+                    .item()
+                    .and_then(|item| parse_payload::<serde_json::Value>(item).ok());
+                Ok(IdempotencyClaim::AlreadyExists(parsed))
+            }
+            Err(e) => Err(unavailable(e)),
+        }
     }
 }
 

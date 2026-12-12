@@ -234,7 +234,7 @@ mod tests {
     use async_trait::async_trait;
 
     use super::*;
-    use crate::domain::nch2728::ReadinessScore;
+    use crate::domain::entities::ReadinessReport;
     use crate::domain::templates::{default_quality_objectives, generate_starter_sgc_documents};
     use crate::domain::tenant::Role;
     use crate::ports::AuditEventStore;
@@ -259,10 +259,10 @@ mod tests {
 
     #[async_trait]
     impl ReadinessCache for FakeReadinessCache {
-        async fn get(&self, _: Uuid, _: i32) -> PortResult<Option<ReadinessScore>> {
+        async fn get(&self, _: Uuid, _: i32) -> PortResult<Option<ReadinessReport>> {
             Ok(None)
         }
-        async fn put(&self, _: Uuid, _: i32, _: &ReadinessScore) -> PortResult<()> {
+        async fn put(&self, _: Uuid, _: i32, _: &ReadinessReport) -> PortResult<()> {
             Ok(())
         }
         async fn invalidate(&self, _: Uuid, _: i32) -> PortResult<()> {

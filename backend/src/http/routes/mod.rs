@@ -1,7 +1,10 @@
 pub mod audit_room;
+pub mod billing;
 pub mod capa;
+pub mod consultant;
 pub mod courses;
 pub mod relators;
+pub mod self_assessment;
 pub mod sgc;
 pub mod surveys;
 
@@ -45,8 +48,11 @@ async fn organizations(State(s): Shared, Tenant(ctx): Tenant) -> Result<Json<Val
 
 #[derive(Deserialize)]
 struct PresignRequest {
+    module: Option<String>,
+    entity_id: Option<String>,
     filename: String,
-    content_type: String,
+    content_type: Option<String>,
+    operation: Option<String>,
 }
 
 async fn presign(
@@ -56,7 +62,14 @@ async fn presign(
 ) -> Result<Json<Value>, ApiError> {
     let out = s
         .evidence
-        .presign_upload(&ctx, &req.filename, &req.content_type)
+        .presign(
+            &ctx,
+            req.module.as_deref(),
+            req.entity_id.as_deref(),
+            &req.filename,
+            req.content_type.as_deref(),
+            req.operation.as_deref(),
+        )
         .await?;
     Ok(Json(json!({ "data": out })))
 }
@@ -80,6 +93,7 @@ fn cors(origins: &[String]) -> CorsLayer {
             header::AUTHORIZATION,
             header::CONTENT_TYPE,
             HeaderName::from_static("x-organization-id"),
+            HeaderName::from_static("idempotency-key"),
         ])
 }
 
@@ -97,6 +111,9 @@ pub fn router(state: Arc<AppState>) -> Router {
         .merge(surveys::router())
         .merge(capa::router())
         .merge(audit_room::router())
+        .merge(billing::router())
+        .merge(consultant::router())
+        .merge(self_assessment::router())
         .fallback(not_found)
         .with_state(state)
         .layer(from_fn(inject_request_id))

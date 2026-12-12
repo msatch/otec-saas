@@ -507,7 +507,7 @@ impl RelatorExtras for PgRelatorSupplierRepository {
         let reuf_key: Option<String> = row.get("reuf_key");
 
         Ok(RelatorPublicPortalInfo {
-            otec_name: row.get("otec_name"),
+            otec_legal_name: row.get("otec_name"),
             full_name: row.get("full_name"),
             rut: row.get("rut"),
             email: row.get("email"),

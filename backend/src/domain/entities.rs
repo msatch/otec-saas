@@ -1,5 +1,7 @@
 //! Domain entities, DTOs, and input models for the 5 V1 modules (SDD specs/00..05).
 
+use std::collections::HashMap;
+
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -46,8 +48,12 @@ pub struct Organization {
     pub id: Uuid,
     pub slug: String,
     pub legal_name: String,
+    pub brand_name: Option<String>,
     pub rut: String,
     pub sence_code: Option<String>,
+    pub role: String,
+    pub plan: String,
+    pub plan_status: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -238,13 +244,14 @@ pub struct UpdateCourseRunInput {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct CourseRunDetail {
-    pub run: CourseRun,
+    pub course_run: CourseRun,
     pub course: Course,
     pub relator: Option<Relator>,
     pub relator_warning: Option<RelatorWarning>,
     pub checklist: Clause8Checklist,
     pub participant_count: i64,
-    pub survey_count: i64,
+    pub passed_count: i64,
+    pub survey_response_count: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -280,7 +287,7 @@ pub struct BulkParticipantRowError {
 #[derive(Debug, Clone, Serialize)]
 pub struct BulkImportResult {
     pub imported: usize,
-    pub skipped_duplicates: usize,
+    pub skipped: usize,
     pub errors: Vec<BulkParticipantRowError>,
 }
 
@@ -375,7 +382,7 @@ pub struct RelatorUploadLink {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct RelatorPublicPortalInfo {
-    pub otec_name: String,
+    pub otec_legal_name: String,
     pub full_name: String,
     pub rut: String,
     pub email: Option<String>,
@@ -452,11 +459,12 @@ pub struct SurveyLinks {
     pub participant_survey_url: String,
     pub participant_whatsapp_url: String,
     pub client_survey_url: String,
+    pub expires_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct SurveyPublicInfo {
-    pub otec_name: String,
+    pub otec_legal_name: String,
     pub course_name: String,
     pub starts_on: NaiveDate,
     pub ends_on: Option<NaiveDate>,
@@ -475,7 +483,8 @@ pub struct SubmitSurveyInput {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct SurveySubmitResult {
-    pub recorded: bool,
+    pub submitted: bool,
+    pub overall_score: i16,
     pub unlocked_diploma_code: Option<String>,
     pub verify_url: Option<String>,
 }
@@ -535,10 +544,21 @@ pub struct KpiModalityPoint {
     pub run_count: i64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KpiItem {
+    pub metric_key: String,
+    pub name: String,
+    pub actual_value: Option<f64>,
+    pub target_value: f64,
+    pub operator: String,
+    pub status: String,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct LowScoreAlert {
     pub course_run_id: Uuid,
     pub course_name: String,
+    pub starts_on: NaiveDate,
     pub participant_pct: f64,
     pub response_count: i64,
 }
@@ -546,6 +566,7 @@ pub struct LowScoreAlert {
 #[derive(Debug, Clone, Serialize)]
 pub struct KpiSummary {
     pub year: i16,
+    pub kpis: Vec<KpiItem>,
     pub participant_satisfaction: Option<f64>,
     pub client_satisfaction: Option<f64>,
     pub folder_completeness: Option<f64>,
@@ -668,7 +689,7 @@ pub struct ReadinessClauseStatus {
     pub title: String,
     pub score: u8,
     pub max_score: u8,
-    pub status: String,
+    pub traffic_light: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -681,6 +702,7 @@ pub struct ReadinessGap {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReadinessReport {
+    pub year: i16,
     pub score: u8,
     pub traffic_light: String,
     pub days_until_audit: Option<i64>,
@@ -730,7 +752,7 @@ pub struct AuditRoomBundle {
     pub course_runs: Vec<CourseRunDetail>,
     pub relators: Vec<Relator>,
     pub suppliers: Vec<Supplier>,
-    pub kpis: KpiSummary,
+    pub kpi_summary: KpiSummary,
     pub non_conformities: Vec<NonConformity>,
     pub internal_audits: Vec<InternalAudit>,
     pub management_reviews: Vec<ManagementReview>,
@@ -770,4 +792,317 @@ pub struct TokenRecord {
     pub subject_id: String,
     pub pin_hash: Option<String>,
     pub expires_at: Option<DateTime<Utc>>,
+}
+
+// ---------------------------------------------------------------------------
+// Phase 6: Billing & Plan Gating, Consultant Multi-OTEC & Lead Magnet
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SubscriptionRecord {
+    pub organization_id: Uuid,
+    pub plan: String,
+    pub plan_status: String,
+    pub billing_provider: Option<String>,
+    pub trial_starts_at: DateTime<Utc>,
+    pub trial_ends_at: DateTime<Utc>,
+    pub current_period_start: Option<DateTime<Utc>>,
+    pub current_period_end: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SubscriptionUsage {
+    pub course_runs_used: i64,
+    pub course_runs_limit: Option<i64>,
+    pub users_used: i64,
+    pub users_limit: i64,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct SubscriptionCapabilities {
+    pub annual_zip_export: bool,
+    pub custom_diploma_template: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PlanCatalogItem {
+    pub plan: String,
+    pub name: String,
+    pub price_uf: f64,
+    pub estimated_clp: i32,
+    pub max_course_runs: Option<i64>,
+    pub max_users: i64,
+    pub annual_zip_export: bool,
+    pub custom_diploma_template: bool,
+    pub highlights: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BillingEventRecord {
+    pub id: Uuid,
+    pub provider: String,
+    pub event_type: String,
+    pub plan: Option<String>,
+    pub amount_uf: Option<f64>,
+    pub amount_clp: Option<i32>,
+    pub status: String,
+    pub received_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SubscriptionOverview {
+    pub organization_id: Uuid,
+    pub plan: String,
+    pub plan_name: String,
+    pub plan_status: String,
+    pub price_uf: f64,
+    pub uf_clp_rate: i32,
+    pub estimated_clp: i32,
+    pub billing_provider: Option<String>,
+    pub trial_starts_at: DateTime<Utc>,
+    pub trial_ends_at: DateTime<Utc>,
+    pub trial_days_remaining: i64,
+    pub current_period_start: Option<DateTime<Utc>>,
+    pub current_period_end: Option<DateTime<Utc>>,
+    pub is_blocked: bool,
+    pub usage: SubscriptionUsage,
+    pub capabilities: SubscriptionCapabilities,
+    pub available_plans: Vec<PlanCatalogItem>,
+    pub recent_events: Vec<BillingEventRecord>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateCheckoutInput {
+    pub plan: String,
+    pub provider: String,
+    pub return_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CheckoutSession {
+    pub checkout_id: String,
+    pub provider: String,
+    pub plan: String,
+    pub amount_uf: f64,
+    pub amount_clp: i32,
+    pub checkout_url: String,
+    pub expires_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct FlowWebhookPayload {
+    pub event_id: Option<String>,
+    pub token: Option<String>,
+    pub organization_id: Uuid,
+    pub plan: String,
+    pub status: String,
+    pub amount_clp: Option<i32>,
+    pub customer_id: Option<String>,
+    pub subscription_id: Option<String>,
+    pub s: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct MercadoPagoData {
+    pub id: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct MercadoPagoMetadata {
+    pub organization_id: Uuid,
+    pub plan: String,
+    pub status: Option<String>,
+    pub amount_clp: Option<i32>,
+    pub customer_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct MercadoPagoWebhookPayload {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub event_type: Option<String>,
+    pub action: Option<String>,
+    pub data: MercadoPagoData,
+    pub metadata: MercadoPagoMetadata,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct WebhookAck {
+    pub ok: bool,
+    pub idempotent_replay: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct RecordBillingMutation {
+    pub organization_id: Uuid,
+    pub provider: String,
+    pub external_event_id: String,
+    pub event_type: String,
+    pub plan: Option<String>,
+    pub new_plan: Option<String>,
+    pub new_plan_status: Option<String>,
+    pub only_if_active: bool,
+    pub amount_uf: Option<f64>,
+    pub amount_clp: Option<i32>,
+    pub customer_id: Option<String>,
+    pub subscription_id: Option<String>,
+    pub period_start: Option<DateTime<Utc>>,
+    pub period_end: Option<DateTime<Utc>>,
+    pub event_status: String,
+    pub payload_json: serde_json::Value,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct ConsultantQuery {
+    pub year: Option<i16>,
+    pub search: Option<String>,
+    pub traffic_light: Option<String>,
+    pub limit: Option<i64>,
+    pub offset: Option<i64>,
+}
+
+impl ConsultantQuery {
+    pub fn normalized_limit(&self) -> i64 {
+        self.limit.unwrap_or(50).clamp(1, 200)
+    }
+
+    pub fn normalized_offset(&self) -> i64 {
+        self.offset.unwrap_or(0).max(0)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ConsultantLinkedOrg {
+    pub organization_id: Uuid,
+    pub slug: String,
+    pub legal_name: String,
+    pub brand_name: Option<String>,
+    pub rut: String,
+    pub plan: String,
+    pub plan_status: String,
+    pub certifying_body: Option<String>,
+    pub next_audit_date: Option<NaiveDate>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConsultantAlert {
+    pub clause: u8,
+    pub severity: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ConsultantOtecSummary {
+    pub organization_id: Uuid,
+    pub slug: String,
+    pub legal_name: String,
+    pub brand_name: Option<String>,
+    pub rut: String,
+    pub plan: String,
+    pub plan_status: String,
+    pub certifying_body: Option<String>,
+    pub next_audit_date: Option<NaiveDate>,
+    pub days_until_audit: Option<i64>,
+    pub readiness_score: u8,
+    pub traffic_light: String,
+    pub open_gaps_count: usize,
+    pub overdue_capas_count: usize,
+    pub pending_relators_count: usize,
+    pub incomplete_course_runs_count: usize,
+    pub alerts: Vec<ConsultantAlert>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SelfAssessmentQuestionDto {
+    pub id: String,
+    pub clause: u8,
+    pub weight: u8,
+    pub prompt: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SelfAssessmentCatalog {
+    pub version: String,
+    pub total_weight: u8,
+    pub questions: Vec<SelfAssessmentQuestionDto>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SubmitSelfAssessmentInput {
+    pub otec_name: String,
+    pub rut: String,
+    pub contact_name: String,
+    pub email: String,
+    pub phone: Option<String>,
+    #[serde(default)]
+    pub modalities: Vec<String>,
+    pub answers: HashMap<String, String>,
+    pub idempotency_key: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SelfAssessmentClauseScore {
+    pub clause: u8,
+    pub title: String,
+    pub score: u8,
+    pub max_score: u8,
+    pub pct: u8,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SelfAssessmentGap {
+    pub question_id: String,
+    pub clause: u8,
+    pub severity: String,
+    pub answer: String,
+    pub recommendation: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewSelfAssessmentLead {
+    pub otec_name: String,
+    pub rut: String,
+    pub contact_name: String,
+    pub email: String,
+    pub phone: Option<String>,
+    pub modalities: Vec<String>,
+    pub answers_json: serde_json::Value,
+    pub total_score: i16,
+    pub traffic_light: String,
+    pub clause_scores_json: serde_json::Value,
+    pub gaps_json: serde_json::Value,
+    pub report_token_hash: String,
+    pub idempotency_key: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct SelfAssessmentLeadRecord {
+    pub id: Uuid,
+    pub otec_name: String,
+    pub rut: String,
+    pub contact_name: String,
+    pub email: String,
+    pub phone: Option<String>,
+    pub modalities: Vec<String>,
+    pub total_score: i16,
+    pub traffic_light: String,
+    pub clause_scores: Vec<SelfAssessmentClauseScore>,
+    pub gaps: Vec<SelfAssessmentGap>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SelfAssessmentResponse {
+    pub lead_id: Uuid,
+    pub otec_name: String,
+    pub rut: String,
+    pub total_score: u8,
+    pub traffic_light: String,
+    pub risk_label: String,
+    pub clause_scores: Vec<SelfAssessmentClauseScore>,
+    pub gaps: Vec<SelfAssessmentGap>,
+    pub report_token: String,
+    pub report_pdf_url: String,
+    pub created_at: DateTime<Utc>,
 }

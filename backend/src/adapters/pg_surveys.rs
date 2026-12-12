@@ -6,7 +6,7 @@ use uuid::Uuid;
 use crate::adapters::postgres::{db_err, with_tenant_tx, TxFuture};
 use crate::application::surveys::SurveyPortalStore;
 use crate::domain::entities::{
-    ComplaintPublicOrg, KpiModalityPoint, KpiMonthlyPoint, KpiSummary, LowScoreAlert,
+    ComplaintPublicOrg, KpiItem, KpiModalityPoint, KpiMonthlyPoint, KpiSummary, LowScoreAlert,
     QualityObjective, SubmitComplaintInput, SurveyPublicInfo, UpdateQualityObjectiveInput,
 };
 use crate::domain::templates::generate_diploma_code;
@@ -164,6 +164,44 @@ pub(crate) async fn compute_kpi_summary_in_tx(
         };
     }
 
+    let kpis: Vec<KpiItem> = objectives
+        .iter()
+        .map(|obj| {
+            let status = match obj.current_value {
+                None => "amarillo",
+                Some(actual) if obj.operator == "lte" => {
+                    if actual <= obj.target_value {
+                        "verde"
+                    } else if actual <= obj.target_value + 10.0 {
+                        "amarillo"
+                    } else {
+                        "rojo"
+                    }
+                }
+                Some(actual) => {
+                    if actual >= obj.target_value {
+                        "verde"
+                    } else if actual + 10.0 >= obj.target_value {
+                        "amarillo"
+                    } else {
+                        "rojo"
+                    }
+                }
+            };
+            KpiItem {
+                metric_key: obj
+                    .metric_key
+                    .clone()
+                    .unwrap_or_else(|| obj.id.to_string()),
+                name: obj.name.clone(),
+                actual_value: obj.current_value,
+                target_value: obj.target_value,
+                operator: obj.operator.clone(),
+                status: status.to_owned(),
+            }
+        })
+        .collect();
+
     let trend_rows = sqlx::query(
         "SELECT to_char(sr.submitted_at, 'YYYY-MM') AS month, \
                 AVG(sr.overall_score)::float8 * 20.0 AS pct, \
@@ -216,7 +254,7 @@ pub(crate) async fn compute_kpi_summary_in_tx(
         .collect();
 
     let alert_rows = sqlx::query(
-        "SELECT cr.id AS course_run_id, c.name AS course_name, \
+        "SELECT cr.id AS course_run_id, c.name AS course_name, cr.starts_on, \
                 AVG(sr.overall_score)::float8 * 20.0 AS pct, \
                 COUNT(*)::bigint AS cnt \
          FROM survey_responses sr \
@@ -229,7 +267,7 @@ pub(crate) async fn compute_kpi_summary_in_tx(
                SELECT 1 FROM non_conformities nc \
                WHERE nc.organization_id = $1 AND nc.course_run_id = cr.id \
            ) \
-         GROUP BY cr.id, c.name \
+         GROUP BY cr.id, c.name, cr.starts_on \
          HAVING AVG(sr.overall_score)::float8 * 20.0 < 75.0 \
          ORDER BY pct ASC",
     )
@@ -243,6 +281,7 @@ pub(crate) async fn compute_kpi_summary_in_tx(
         .map(|r| LowScoreAlert {
             course_run_id: r.get("course_run_id"),
             course_name: r.get("course_name"),
+            starts_on: r.get("starts_on"),
             participant_pct: r.get("pct"),
             response_count: r.get("cnt"),
         })
@@ -250,6 +289,7 @@ pub(crate) async fn compute_kpi_summary_in_tx(
 
     Ok(KpiSummary {
         year,
+        kpis,
         participant_satisfaction,
         client_satisfaction,
         folder_completeness,
@@ -470,7 +510,7 @@ impl SurveyPortalStore for PgSurveyRepository {
                 .map_err(db_err)?;
 
                 Ok(SurveyPublicInfo {
-                    otec_name: row.get("otec_name"),
+                    otec_legal_name: row.get("otec_name"),
                     course_name: row.get("course_name"),
                     starts_on: row.get("starts_on"),
                     ends_on: row.get("ends_on"),

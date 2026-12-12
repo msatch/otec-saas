@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
+use axum::http::{header, HeaderValue, StatusCode};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
@@ -32,6 +33,28 @@ async fn get_readiness(
 ) -> Result<Json<Value>, ApiError> {
     let report = s.audit_room.get_readiness(&ctx, q.year).await?;
     Ok(Json(json!({ "data": report })))
+}
+
+async fn export_annual_audit_zip(
+    State(s): Shared,
+    Tenant(ctx): Tenant,
+    Query(q): Query<YearQuery>,
+) -> Result<Response, ApiError> {
+    let (filename, zip_bytes) = s.audit_room.export_annual_zip(&ctx, q.year).await?;
+    let disposition = format!("attachment; filename=\"{filename}\"");
+    let mut res = (StatusCode::OK, zip_bytes).into_response();
+    res.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/zip"),
+    );
+    if let Ok(val) = HeaderValue::from_str(&disposition) {
+        res.headers_mut().insert(header::CONTENT_DISPOSITION, val);
+    }
+    res.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-store"),
+    );
+    Ok(res)
 }
 
 async fn list_audit_rooms(State(s): Shared, Tenant(ctx): Tenant) -> Result<Json<Value>, ApiError> {
@@ -80,6 +103,7 @@ async fn unlock_public_audit_room(
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/api/v1/readiness", get(get_readiness))
+        .route("/api/v1/audit/export", get(export_annual_audit_zip))
         .route(
             "/api/v1/audit-room",
             get(list_audit_rooms).post(create_audit_room),

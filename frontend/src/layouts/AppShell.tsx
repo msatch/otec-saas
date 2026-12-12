@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, type ReactElement } from 'react';
 import {
   AppBar,
   Box,
+  Chip,
   Divider,
   Drawer,
   IconButton,
@@ -11,6 +12,7 @@ import {
   ListItemText,
   MenuItem,
   Select,
+  Stack,
   Toolbar,
   Typography,
 } from '@mui/material';
@@ -25,8 +27,11 @@ import DescriptionIcon from '@mui/icons-material/Description';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import FactCheckIcon from '@mui/icons-material/FactCheck';
 import SettingsIcon from '@mui/icons-material/Settings';
+import CreditCardIcon from '@mui/icons-material/CreditCard';
+import DomainIcon from '@mui/icons-material/Domain';
 import { NavLink, Outlet } from 'react-router-dom';
-import type { ReactElement } from 'react';
+import { TenantProvider, useTenant } from '@/app/TenantContext';
+import { PlanGatingBanner } from '@/features/billing/PlanGatingBanner';
 
 const DRAWER_WIDTH = 248;
 
@@ -50,11 +55,19 @@ const PRIMARY_NAV: NavItem[] = [
 ];
 
 const CONFIG_NAV: NavItem[] = [
+  { label: 'Suscripción', to: '/suscripcion', icon: <CreditCardIcon /> },
   { label: 'Onboarding', to: '/onboarding', icon: <SettingsIcon /> },
 ];
 
-export function AppShell() {
+function AppShellInner() {
   const [open, setOpen] = useState(false);
+  const {
+    organizations,
+    activeOrganizationId,
+    isLoadingOrganizations,
+    hasConsultantAccess,
+    switchOrganization,
+  } = useTenant();
 
   const renderNavList = (items: NavItem[]) => (
     <List>
@@ -84,11 +97,26 @@ export function AppShell() {
       <Toolbar>
         <Typography variant="h6">OTEC Al Día</Typography>
       </Toolbar>
+      {hasConsultantAccess && (
+        <>
+          {renderNavList([
+            { label: 'Panel Consultor', to: '/consultor', icon: <DomainIcon /> },
+          ])}
+          <Divider />
+        </>
+      )}
       {renderNavList(PRIMARY_NAV)}
       <Divider />
       {renderNavList(CONFIG_NAV)}
     </Box>
   );
+
+  const selectValue =
+    organizations.length > 0
+      ? organizations.some((o) => o.id === activeOrganizationId)
+        ? (activeOrganizationId ?? organizations[0].id)
+        : organizations[0].id
+      : 'demo';
 
   return (
     <Box sx={{ display: 'flex' }}>
@@ -106,9 +134,58 @@ export function AppShell() {
           <Typography variant="h6" sx={{ flexGrow: 1 }}>
             NCh 2728
           </Typography>
-          {/* TODO: real tenant switcher backed by memberships */}
-          <Select size="small" value="demo" sx={{ color: 'inherit', minWidth: 160 }}>
-            <MenuItem value="demo">OTEC Demo</MenuItem>
+          <Select
+            size="small"
+            aria-label="Seleccionar OTEC activa"
+            value={selectValue}
+            disabled={isLoadingOrganizations && organizations.length === 0}
+            onChange={(e) => {
+              const nextOrgId = String(e.target.value);
+              if (nextOrgId && nextOrgId !== 'demo') {
+                switchOrganization(nextOrgId);
+              }
+            }}
+            sx={{
+              color: 'inherit',
+              minWidth: 210,
+              maxWidth: 320,
+              '.MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(255,255,255,0.4)' },
+              '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(255,255,255,0.75)' },
+              '.MuiSvgIcon-root': { color: 'inherit' },
+            }}
+            renderValue={(value) => {
+              const org = organizations.find((o) => o.id === value);
+              if (!org) return 'OTEC Actual';
+              return org.brand_name || org.legal_name;
+            }}
+          >
+            {organizations.length === 0 ? (
+              <MenuItem value="demo">OTEC Actual</MenuItem>
+            ) : (
+              organizations.map((org) => (
+                <MenuItem key={org.id} value={org.id}>
+                  <Stack
+                    direction="row"
+                    justifyContent="space-between"
+                    alignItems="center"
+                    spacing={1.5}
+                    sx={{ width: '100%' }}
+                  >
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography variant="body2" fontWeight={600} noWrap>
+                        {org.brand_name || org.legal_name}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary" noWrap display="block">
+                        {org.rut}
+                      </Typography>
+                    </Box>
+                    {org.role === 'consultant' && (
+                      <Chip size="small" label="Consultor" color="info" variant="outlined" />
+                    )}
+                  </Stack>
+                </MenuItem>
+              ))
+            )}
           </Select>
         </Toolbar>
       </AppBar>
@@ -135,8 +212,17 @@ export function AppShell() {
       </Drawer>
       <Box component="main" sx={{ flexGrow: 1, p: 3, minWidth: 0 }}>
         <Toolbar />
+        <PlanGatingBanner />
         <Outlet />
       </Box>
     </Box>
+  );
+}
+
+export function AppShell() {
+  return (
+    <TenantProvider>
+      <AppShellInner />
+    </TenantProvider>
   );
 }

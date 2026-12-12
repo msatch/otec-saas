@@ -467,7 +467,7 @@ mod tests {
     use std::sync::Mutex;
 
     use super::*;
-    use crate::domain::nch2728::ReadinessScore;
+    use crate::domain::entities::ReadinessReport;
     use crate::domain::tenant::Role;
     use crate::ports::AuditEventStore;
 
@@ -489,10 +489,10 @@ mod tests {
     struct FakeCache;
     #[async_trait]
     impl ReadinessCache for FakeCache {
-        async fn get(&self, _: Uuid, _: i32) -> PortResult<Option<ReadinessScore>> {
+        async fn get(&self, _: Uuid, _: i32) -> PortResult<Option<ReadinessReport>> {
             Ok(None)
         }
-        async fn put(&self, _: Uuid, _: i32, _: &ReadinessScore) -> PortResult<()> {
+        async fn put(&self, _: Uuid, _: i32, _: &ReadinessReport) -> PortResult<()> {
             Ok(())
         }
         async fn invalidate(&self, _: Uuid, _: i32) -> PortResult<()> {
@@ -630,7 +630,7 @@ mod tests {
         ) -> PortResult<RelatorPublicPortalInfo> {
             let r = self.relator.lock().unwrap();
             Ok(RelatorPublicPortalInfo {
-                otec_name: "Demo OTEC".to_owned(),
+                otec_legal_name: "Demo OTEC".to_owned(),
                 full_name: r.full_name.clone(),
                 rut: r.rut.clone(),
                 email: r.email.clone(),

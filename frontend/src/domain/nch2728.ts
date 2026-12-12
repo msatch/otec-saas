@@ -91,6 +91,18 @@ export interface AuditEvent {
 
 export type TeamSize = '1-5' | '6-15' | '16-50' | '50+';
 
+export interface OrganizationSummary {
+  id: string;
+  slug: string;
+  legal_name: string;
+  brand_name?: string | null;
+  rut: string;
+  sence_code?: string | null;
+  role?: Role;
+  plan?: PlanTier | string;
+  plan_status?: PlanStatus | string;
+}
+
 export interface OrganizationProfile {
   id: string;
   slug: string;
@@ -107,7 +119,9 @@ export interface OrganizationProfile {
   certifying_body?: string | null;
   next_audit_date?: string | null;
   onboarding_completed_at?: string | null;
-  plan?: string;
+  role?: Role;
+  plan?: PlanTier | string;
+  plan_status?: PlanStatus | string;
 }
 
 export interface UpdateOrganizationInput {
@@ -209,7 +223,7 @@ export interface CreateCourseInput {
 
 export type UpdateCourseInput = Partial<CreateCourseInput>;
 
-export type CourseRunStatus = 'planned' | 'active' | 'closed' | 'cancelled';
+export type CourseRunStatus = 'planned' | 'in_progress' | 'active' | 'closed' | 'cancelled';
 
 export interface RelatorWarning {
   code: 'RELATOR_NOT_HABILITADO' | string;
@@ -510,8 +524,9 @@ export interface RelatorEvaluationsResponse {
 
 export interface SurveyLinksResult {
   participant_survey_url: string;
+  participant_whatsapp_url?: string;
   client_survey_url: string;
-  expires_at: string;
+  expires_at?: string;
 }
 
 export type RespondentType = 'participant' | 'corporate_client';
@@ -714,6 +729,7 @@ export interface InternalAudit {
   organization_id?: string;
   year: number;
   auditor_name?: string | null;
+  performed_on?: string | null;
   scheduled_on?: string | null;
   status: 'planned' | 'in_progress' | 'completed';
   findings: InternalAuditFinding[];
@@ -724,12 +740,12 @@ export interface InternalAudit {
 export interface CreateInternalAuditInput {
   year: number;
   auditor_name?: string | null;
-  scheduled_on?: string | null;
+  performed_on?: string | null;
 }
 
 export interface UpdateInternalAuditInput {
   auditor_name?: string | null;
-  scheduled_on?: string | null;
+  performed_on?: string | null;
   status?: 'planned' | 'in_progress' | 'completed';
   findings?: InternalAuditFinding[];
 }
@@ -833,4 +849,170 @@ export interface AuditRoomBundle {
   internal_audits: InternalAudit[];
   management_reviews: ManagementReview[];
   audit_events: AuditEvent[];
+}
+
+// ---------------------------------------------------------------------------
+// Module 6: Billing & Plan Gating, Consultant Multi-OTEC & Public Lead Magnet
+// Matches `specs/06-phase6-gtm-launch.md`
+// ---------------------------------------------------------------------------
+
+export type PlanTier = 'trial' | 'base' | 'pro';
+
+export type PlanStatus = 'trialing' | 'active' | 'past_due' | 'canceled' | 'expired';
+
+export type BillingProvider = 'flow' | 'mercado_pago';
+
+export interface BillingUsage {
+  course_runs_used: number;
+  course_runs_limit: number | null;
+  users_used: number;
+  users_limit: number;
+}
+
+export interface BillingCapabilities {
+  annual_zip_export: boolean;
+  custom_diploma_template: boolean;
+}
+
+export interface AvailablePlan {
+  plan: PlanTier;
+  name: string;
+  price_uf: number;
+  estimated_clp: number;
+  max_course_runs: number | null;
+  max_users: number;
+  annual_zip_export: boolean;
+  custom_diploma_template: boolean;
+  highlights: string[];
+}
+
+export interface BillingEventSummary {
+  id: string;
+  provider: BillingProvider;
+  event_type: string;
+  plan?: PlanTier | null;
+  amount_uf?: number | null;
+  amount_clp?: number | null;
+  status: 'processed' | 'ignored' | 'failed';
+  received_at: string;
+}
+
+export interface SubscriptionStatus {
+  organization_id: string;
+  plan: PlanTier;
+  plan_name: string;
+  plan_status: PlanStatus;
+  price_uf: number;
+  uf_clp_rate: number;
+  estimated_clp: number;
+  billing_provider?: BillingProvider | null;
+  trial_starts_at: string;
+  trial_ends_at: string;
+  trial_days_remaining: number;
+  current_period_start?: string | null;
+  current_period_end?: string | null;
+  is_blocked: boolean;
+  usage: BillingUsage;
+  capabilities: BillingCapabilities;
+  available_plans: AvailablePlan[];
+  recent_events: BillingEventSummary[];
+}
+
+export interface CreateCheckoutInput {
+  plan: 'base' | 'pro';
+  provider: BillingProvider;
+  return_url?: string;
+}
+
+export interface CreateCheckoutResult {
+  checkout_id: string;
+  provider: BillingProvider;
+  plan: 'base' | 'pro';
+  amount_uf: number;
+  amount_clp: number;
+  checkout_url: string;
+  expires_at: string;
+}
+
+export interface ConsultantOtecAlert {
+  clause: ClauseNumber;
+  severity: 'high' | 'medium';
+  message: string;
+}
+
+export interface ConsultantOtecSummary {
+  organization_id: string;
+  slug: string;
+  legal_name: string;
+  brand_name?: string | null;
+  rut: string;
+  plan: PlanTier;
+  plan_status: PlanStatus;
+  certifying_body?: string | null;
+  next_audit_date?: string | null;
+  days_until_audit?: number | null;
+  readiness_score: number;
+  traffic_light: TrafficLight;
+  open_gaps_count: number;
+  overdue_capas_count: number;
+  pending_relators_count: number;
+  incomplete_course_runs_count: number;
+  alerts: ConsultantOtecAlert[];
+}
+
+export type SelfAssessmentAnswer = 'si' | 'parcial' | 'no';
+
+export interface SelfAssessmentQuestion {
+  id: string;
+  clause: ClauseNumber;
+  weight: number;
+  prompt: string;
+}
+
+export interface SelfAssessmentQuestionsResponse {
+  version: string;
+  total_weight: number;
+  questions: SelfAssessmentQuestion[];
+}
+
+export interface SubmitSelfAssessmentInput {
+  otec_name: string;
+  rut: string;
+  contact_name: string;
+  email: string;
+  phone?: string | null;
+  modalities: Modality[];
+  answers: Record<string, SelfAssessmentAnswer>;
+  idempotency_key?: string;
+}
+
+export interface SelfAssessmentClauseScore {
+  clause: ClauseNumber;
+  title: string;
+  score: number;
+  max_score: number;
+  pct: number;
+  status: TrafficLight;
+}
+
+export interface SelfAssessmentGap {
+  question_id: string;
+  clause: ClauseNumber;
+  severity: 'high' | 'medium';
+  answer: SelfAssessmentAnswer;
+  recommendation: string;
+}
+
+export interface SelfAssessmentResult {
+  lead_id: string;
+  otec_name: string;
+  rut: string;
+  total_score: number;
+  traffic_light: TrafficLight;
+  risk_label: string;
+  clause_scores: SelfAssessmentClauseScore[];
+  gaps: SelfAssessmentGap[];
+  report_token: string;
+  report_pdf_url: string;
+  created_at: string;
 }

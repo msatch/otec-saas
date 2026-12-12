@@ -56,7 +56,7 @@ export function InternalAuditTab() {
   const [createOpen, setCreateOpen] = useState(false);
   const [newYear, setNewYear] = useState<number>(currentYear);
   const [newAuditor, setNewAuditor] = useState('');
-  const [newScheduledOn, setNewScheduledOn] = useState(new Date().toISOString().slice(0, 10));
+  const [newPerformedOn, setNewPerformedOn] = useState(new Date().toISOString().slice(0, 10));
 
   const auditsQuery = useQuery({
     queryKey: ['internal-audits'],
@@ -74,7 +74,7 @@ export function InternalAuditTab() {
       api.createInternalAudit({
         year: newYear,
         auditor_name: newAuditor.trim() || null,
-        scheduled_on: newScheduledOn || null,
+        performed_on: newPerformedOn || null,
       }),
     onSuccess: (created) => {
       queryClient.invalidateQueries({ queryKey: ['internal-audits'] });
@@ -217,7 +217,7 @@ export function InternalAuditTab() {
               </Typography>
               <Typography variant="body2" color="text.secondary">
                 Auditor: {activeAudit.auditor_name || 'No asignado'} · Fecha:{' '}
-                {activeAudit.scheduled_on || 'Por definir'}
+                {activeAudit.performed_on || activeAudit.scheduled_on || 'Por definir'}
               </Typography>
             </Box>
             <Stack direction="row" spacing={1}>
@@ -363,11 +363,11 @@ export function InternalAuditTab() {
               fullWidth
             />
             <TextField
-              label="Fecha programada"
+              label="Fecha de auditoría"
               type="date"
               size="small"
-              value={newScheduledOn}
-              onChange={(e) => setNewScheduledOn(e.target.value)}
+              value={newPerformedOn}
+              onChange={(e) => setNewPerformedOn(e.target.value)}
               InputLabelProps={{ shrink: true }}
               fullWidth
             />

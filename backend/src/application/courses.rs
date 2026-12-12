@@ -13,6 +13,7 @@ use uuid::Uuid;
 use crate::adapters::dynamodb::hash_token;
 use crate::application::AuditTrailService;
 use crate::domain::audit::AuditEvent;
+use crate::domain::billing::PlanAction;
 use crate::domain::entities::{
     BulkImportResult, BulkParticipantRow, BulkParticipantRowError, Clause8Checklist, Course,
     CourseRun, CourseRunDetail, CreateCourseRunInput, DiplomaPayload, DiplomaVerification,
@@ -23,8 +24,8 @@ use crate::domain::rut::Rut;
 use crate::domain::templates::generate_diploma_code;
 use crate::domain::tenant::TenantContext;
 use crate::ports::{
-    CourseOpsRepository, CourseRepository, EvidenceStorage, PortError, PortResult, ReadinessCache,
-    RelatorSupplierRepository, SgcRepository, TokenStore,
+    CourseOpsRepository, CourseRepository, EvidenceStorage, PlanGate, PortError, PortResult,
+    ReadinessCache, RelatorSupplierRepository, SgcRepository, TokenStore,
 };
 
 const PRESIGN_TTL: StdDuration = StdDuration::from_secs(300);
@@ -44,7 +45,7 @@ pub trait CourseExtras: Send + Sync {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct CreatedCourseRun {
-    pub run: CourseRun,
+    pub course_run: CourseRun,
     pub relator_warning: Option<RelatorWarning>,
     pub participant_survey_url: String,
     pub client_survey_url: String,
@@ -52,7 +53,8 @@ pub struct CreatedCourseRun {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct UpdatedCourseRun {
-    pub run: CourseRun,
+    #[serde(flatten)]
+    pub course_run: CourseRun,
     pub relator_warning: Option<RelatorWarning>,
 }
 
@@ -66,6 +68,7 @@ pub struct CourseOpsService {
     evidence: Arc<dyn EvidenceStorage>,
     audit: Arc<AuditTrailService>,
     readiness_cache: Arc<dyn ReadinessCache>,
+    plan_gate: Arc<dyn PlanGate>,
 }
 
 fn generate_random_token() -> String {
@@ -148,6 +151,7 @@ impl CourseOpsService {
         evidence: Arc<dyn EvidenceStorage>,
         audit: Arc<AuditTrailService>,
         readiness_cache: Arc<dyn ReadinessCache>,
+        plan_gate: Arc<dyn PlanGate>,
     ) -> Self {
         Self {
             course_repo,
@@ -159,6 +163,7 @@ impl CourseOpsService {
             evidence,
             audit,
             readiness_cache,
+            plan_gate,
         }
     }
 
@@ -241,6 +246,7 @@ impl CourseOpsService {
         if !ctx.can_write() {
             return Err(PortError::Forbidden);
         }
+        self.plan_gate.check(ctx, PlanAction::CreateCourseRun).await?;
         if let Some(ends) = input.ends_on {
             if ends < input.starts_on {
                 return Err(PortError::Validation(
@@ -293,7 +299,7 @@ impl CourseOpsService {
         self.invalidate_readiness(ctx.organization_id).await;
 
         Ok(CreatedCourseRun {
-            run,
+            course_run: run,
             relator_warning,
             participant_survey_url: format!("/encuesta/{raw_participant}"),
             client_survey_url: format!("/encuesta/{raw_client}"),
@@ -316,19 +322,26 @@ impl CourseOpsService {
             None => None,
         };
         let participants = self.ops_repo.list_participants(ctx, run_id).await?;
-        let survey_count = self.extras.count_participant_surveys(ctx, run_id).await?;
+        let passed_count = participants.iter().filter(|p| p.passed == Some(true)).count() as i64;
+        let survey_response_count = self.extras.count_participant_surveys(ctx, run_id).await?;
         let relator_warning = relator_warning_for(relator.as_ref());
-        let checklist =
-            compute_clause8_checklist(&course, &run, relator.as_ref(), &participants, survey_count);
+        let checklist = compute_clause8_checklist(
+            &course,
+            &run,
+            relator.as_ref(),
+            &participants,
+            survey_response_count,
+        );
 
         Ok(CourseRunDetail {
-            run,
+            course_run: run,
             course,
             relator,
             relator_warning,
             checklist,
             participant_count: participants.len() as i64,
-            survey_count,
+            passed_count,
+            survey_response_count,
         })
     }
 
@@ -349,7 +362,7 @@ impl CourseOpsService {
         let relator_warning = relator_warning_for(relator.as_ref());
         self.invalidate_readiness(ctx.organization_id).await;
         Ok(UpdatedCourseRun {
-            run,
+            course_run: run,
             relator_warning,
         })
     }
@@ -435,7 +448,7 @@ impl CourseOpsService {
         }
         Ok(BulkImportResult {
             imported,
-            skipped_duplicates,
+            skipped: skipped_duplicates,
             errors,
         })
     }
@@ -480,6 +493,7 @@ impl CourseOpsService {
         if !ctx.can_write() {
             return Err(PortError::Forbidden);
         }
+        self.plan_gate.check(ctx, PlanAction::IssueDiplomas).await?;
         let org = self.sgc_repo.get_current_organization(ctx).await?;
         let run = self.ops_repo.get_run(ctx, run_id).await?;
         let courses = self.course_repo.list(ctx).await?;
@@ -601,10 +615,11 @@ mod tests {
     use super::*;
     use crate::domain::entities::{
         CompleteOnboardingInput, CreateEvaluationInput, CreateRelatorInput, CreateSgcDocumentInput,
-        CreateSupplierInput, Evaluation, OrganizationProfile, SgcDocument, Supplier,
-        UpdateOrganizationInput, UpdateRelatorInput, UpdateSgcDocumentInput, UpdateSupplierInput,
+        CreateSupplierInput, Evaluation, OrganizationProfile, ReadinessReport, SgcDocument,
+        Supplier, UpdateOrganizationInput, UpdateRelatorInput, UpdateSgcDocumentInput,
+        UpdateSupplierInput,
     };
-    use crate::domain::nch2728::{Modality, ReadinessScore};
+    use crate::domain::nch2728::Modality;
     use crate::domain::tenant::Role;
     use crate::ports::AuditEventStore;
 
@@ -626,13 +641,21 @@ mod tests {
     struct FakeCache;
     #[async_trait]
     impl ReadinessCache for FakeCache {
-        async fn get(&self, _: Uuid, _: i32) -> PortResult<Option<ReadinessScore>> {
+        async fn get(&self, _: Uuid, _: i32) -> PortResult<Option<ReadinessReport>> {
             Ok(None)
         }
-        async fn put(&self, _: Uuid, _: i32, _: &ReadinessScore) -> PortResult<()> {
+        async fn put(&self, _: Uuid, _: i32, _: &ReadinessReport) -> PortResult<()> {
             Ok(())
         }
         async fn invalidate(&self, _: Uuid, _: i32) -> PortResult<()> {
+            Ok(())
+        }
+    }
+
+    struct FakePlanGate;
+    #[async_trait]
+    impl PlanGate for FakePlanGate {
+        async fn check(&self, _: &TenantContext, _: PlanAction) -> PortResult<()> {
             Ok(())
         }
     }
@@ -1025,6 +1048,7 @@ mod tests {
                 vec![],
             ))))),
             Arc::new(FakeCache),
+            Arc::new(FakePlanGate),
         );
 
         let ctx = TenantContext {

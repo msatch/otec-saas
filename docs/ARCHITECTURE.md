@@ -1,6 +1,6 @@
 # Arquitectura — OTEC Al Día (AWS Serverless)
 
-> Supersedes the Supabase/Next.js stack of earlier drafts. Product scope lives in [`FOUNDATION.md`](../FOUNDATION.md); schema in [`DATA_MODEL.md`](DATA_MODEL.md); delivery in [`CICD_PLAN.md`](CICD_PLAN.md).
+> Supersedes the Supabase/Next.js stack of earlier drafts. Product scope lives in [`FOUNDATION.md`](../FOUNDATION.md); schema in [`DATA_MODEL.md`](DATA_MODEL.md); delivery in [`CICD_PLAN.md`](CICD_PLAN.md); REST/DTO contracts in [`specs/00-SDD-CONTRACTS.md`](../specs/00-SDD-CONTRACTS.md) through [`specs/06-phase6-gtm-launch.md`](../specs/06-phase6-gtm-launch.md).
 
 ## 1. Stack
 
@@ -8,96 +8,113 @@
 |---|---|
 | IaC / Cloud | AWS CDK (TypeScript) in `infra/` + AWS CLI. Single environment: `prod` (`otec-aldia-prod`, overridable via `-c stage=...`). Default region `us-west-2` (configurable; `sa-east-1` is the lower-latency option for Chile at higher cost). |
 | Backend | Single Rust Lambda ("Lambdalith") in `backend/`: Axum + `lambda_http`, ARM64/Graviton2, runtime `provided.al2023`, built with `cargo-lambda`. |
-| Relational DB | RDS PostgreSQL 16, `db.t4g.micro`, Single-AZ, 20 GB `gp3`, encrypted, TLS enforced. |
-| NoSQL | DynamoDB single table `otec-aldia-${stage}-core`, `PAY_PER_REQUEST`. |
-| Storage | S3 Evidence bucket (private) + S3 Frontend bucket (private, CloudFront OAC). |
+| Relational DB | RDS PostgreSQL 16, `db.t4g.micro`, Single-AZ, 20 GB `gp3`, encrypted, TLS enforced (`rds.force_ssl=1`), non-owner `NOBYPASSRLS` runtime role `otec_app`. |
+| NoSQL | DynamoDB single table `otec-aldia-${stage}-core`, `PAY_PER_REQUEST`, GSI1, TTL (`expires_at`), PITR in `prod`. |
+| Storage | S3 Evidence bucket (private, versioned, 3-year noncurrent retention) + S3 Frontend bucket (private, CloudFront OAC). |
 | Edge / API | CloudFront: `/*` → SPA, `/api/*` → API Gateway HTTP API v2 → Lambda. |
-| Config | SSM Parameter Store Standard tier under `/otec-aldia/${stage}/...`. |
-| Frontend | React + TypeScript + Vite + Material UI in `frontend/` (neutral MUI shell; visual design defined later). |
+| Background Jobs | EventBridge Scheduler (`otec-aldia-${stage}-daily-reminders`, `cron(0 8 * * ? *)` `America/Santiago`) → same Lambda with `{"task":"daily_reminders"}`. |
+| Config & Secrets | SSM Parameter Store Standard tier under `/otec-aldia/${stage}/...` (`SecureString` for DB/billing secrets). |
+| Frontend | React + TypeScript + Vite + Material UI in `frontend/`. |
 | CI/CD | GitHub Actions + IAM OIDC (no static keys). |
 
 ## 2. System diagram
 
 ```mermaid
 flowchart LR
-  U[Coordinador / Relator / Auditor] --> CF[CloudFront]
+  U[Coordinador / Relator / Auditor / Consultor] --> CF[CloudFront]
   CF -- "/*" --> FE[(S3 Frontend\nOAC)]
   CF -- "/api/*" --> APIGW[API Gateway HTTP API v2]
   APIGW --> L[Rust Lambdalith\nAxum on ARM64]
-  L --> RDS[(RDS PostgreSQL 16\nRLS por organization_id)]
-  L --> DDB[(DynamoDB core\naudit, tokens, readiness, rate-limit)]
+  EB[EventBridge Scheduler\n08:00 America/Santiago] -- "daily_reminders" --> L
+  L --> RDS[(RDS PostgreSQL 16\nRLS · role otec_app)]
+  L --> DDB[(DynamoDB core\naudit, tokens, readiness, rate-limit, idem)]
   L --> S3E[(S3 Evidence\npresigned URLs)]
   L --> SSM[SSM Parameter Store]
   U -. "presigned PUT/GET" .-> S3E
 ```
 
 ### Network (no NAT Gateway by default)
-- **Default (`vpcIsolated: false`)**: the Lambda runs **outside the VPC** (so it has internet access to SSM/S3/DynamoDB without a ~$32/mo NAT Gateway). RDS sits in public subnets with `publiclyAccessible=true`; because Lambda egress IPs are not fixed, the security group allows 5432 from `0.0.0.0/0`, compensated by `rds.force_ssl=1` (TLS enforced), a long random password in SSM SecureString, a dedicated non-owner app role, and no superuser use from the app. This is a conscious cost/risk trade-off.
+- **Default (`vpcIsolated: false`)**: the Lambda runs **outside the VPC** (so it has internet access to SSM/S3/DynamoDB without a ~$32/mo NAT Gateway). RDS sits in public subnets with `publiclyAccessible=true`; because Lambda egress IPs are not fixed, the security group allows 5432 from `0.0.0.0/0`, compensated by `rds.force_ssl=1` (TLS enforced), separate random passwords in SSM SecureString (`db/admin-password` vs `db/password`), and a dedicated non-owner `NOBYPASSRLS` runtime role (`otec_app`). This is a conscious cost/risk trade-off.
 - **`vpcIsolated: true` (recommended for `prod` once revenue allows)**: RDS in private isolated subnets (not public); Lambda attached to the VPC; S3 and DynamoDB via free Gateway endpoints; SSM via an Interface endpoint (~$7/mo). Still no NAT. SG allows 5432 only from the Lambda SG.
+
 ## 3. Backend: Clean / Hexagonal
 
 ```
 backend/src/
-  domain/        # entities, value objects (Rut, Uf, ClauseRef), pure rules (computeReadinessScore)
-  ports/         # traits: repositories, EvidenceStore, AuditLog, TokenStore, Clock, Config
-  application/   # use cases (one struct per command/query); depend only on ports
-  adapters/      # postgres (sqlx), dynamodb, s3, ssm/env config, system clock
+  domain/        # entities, value objects (Rut, Uf, ClauseRef), pure rules (readiness, billing, self-assessment)
+  ports/         # traits: repositories, EvidenceStore, AuditLog, TokenStore, RateLimiter, ReadinessCache
+  application/   # use cases (services orchestrating domain + ports)
+  adapters/      # postgres (sqlx), dynamodb, s3, ssm/env config
   http/          # Axum routers, extractors (auth, tenant), DTOs, error mapping
   main.rs        # composition root, lambda_http::run
 ```
-Rules: `domain` has no I/O crates; `application` depends on `domain`+`ports`; only `main.rs` wires adapters; HTTP DTOs never leak into domain; errors via `thiserror` → typed `AppError` → RFC 7807 responses. Standards: `cargo fmt`, `clippy -D warnings`, no `unwrap` in non-test code, small functions, tests next to use cases with in-memory fakes.
+Rules: `domain` has no I/O crates; `application` depends on `domain`+`ports`; only `app.rs`/`main.rs` wire adapters; HTTP DTOs never leak into domain; errors via `thiserror` → typed `ApiError` → uniform `{ "error": { "code", "message", "request_id", "details?" } }` responses. Standards: `cargo fmt`, `clippy -D warnings`, no `unwrap` in non-test code, tests next to use cases with in-memory fakes.
 
 ## 4. Multi-tenancy & security
 
-- **JWT** (issuer/audience from SSM `auth/jwt-issuer`, `auth/jwt-audience`) validated in an Axum extractor; membership lookup gives `organization_id` and `role` (`owner`, `quality_coordinator`, `admin`, `consultant`). Consultants only access OTECs linked in `memberships`.
-- **RLS**: every request opens a transaction and runs `SET LOCAL app.current_organization_id = '<uuid>'` (via `set_config(..., true)`). All tenant tables have `organization_id` policies reading `current_setting('app.current_organization_id')`. The app DB role is not table owner and has no `BYPASSRLS`. Repositories also take `OrgId` explicitly (defense in depth).
-- **DynamoDB** keys always begin with `ORG#<org_id>` (except hashed tokens), **S3** keys with `orgs/{organization_id}/`.
-- **Zero-login tokens**: random 256-bit, only SHA-256 hash stored (`TOKEN#<hash>`), TTL `expires_at`, scoped to one purpose (`relator_upload`, `survey`, `diploma_verify`, `audit_room`); Sala de Auditoría additionally requires PIN (argon2 hash, attempt limiting via rate-limit items).
-- **Audit trail**: `audit_events` in DynamoDB are append-only (conditional put `attribute_not_exists(PK)`; the application port exposes only `append`, and the Lambda IAM role is granted `PutItem`/`Query`/`GetItem` but not `UpdateItem`/`DeleteItem`/`BatchWrite` on the table, with TTL-based expiry reserved for token/rate-limit items). Server-side timestamps only.
-- TLS everywhere; S3 block-public-access; evidence via presigned URLs (≤5 min); CORS from SSM `app/cors-allowed-origins`.
+- **JWT & Tenant Header**: `Authorization: Bearer <JWT>` (issuer/audience from SSM `auth/jwt-issuer`, `auth/jwt-audience`) + `X-Organization-Id: <uuid>` for multi-org/consultant switching. Roles: `owner`, `quality_coordinator`, `admin`, `consultant`. Consultants only access OTECs linked in `memberships`.
+- **PostgreSQL RLS & Role Separation**:
+  - `otec_admin` (RDS master, password in SSM `db/admin-password`): runs migrations exclusively via `scripts/migrate.mjs`.
+  - `otec_app` (runtime Lambda role, password in SSM `db/password`): provisioned & verified idempotently by `scripts/migrate.mjs` with `NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS` and DML-only grants on `public` (no access to `schema_migrations`).
+  - Per request: `BEGIN; SELECT set_config('app.current_organization_id', $1, true), set_config('app.current_user_id', $2, true);` → queries → `COMMIT`. All tenant tables enforce `ENABLE` + `FORCE ROW LEVEL SECURITY`, and repositories also filter by `organization_id` explicitly (defense in depth).
+- **DynamoDB**: keys begin with `ORG#<org_id>` (audit events & readiness cache), `TOKEN#<sha256>` (magic tokens), `RATELIMIT#<scope>#<key>` (counters), or `IDEM#<scope>#...` (webhook & lead idempotency).
+  - **IAM least-privilege**: Lambda IAM grants `PutItem`, `GetItem`, `UpdateItem`, `Query`, `BatchGetItem` on the table and `GSI1`. `DeleteItem` and `BatchWriteItem` are deliberately **NOT** granted: `audit_events` are append-only (`ConditionExpression: attribute_not_exists(PK)`), readiness cache invalidates via overwrite marker, `UpdateItem` is used solely for atomic `ADD` rate-limit counters, and TTL handles automatic expiry on tokens/rate-limits/idempotency items.
+- **S3**: keys prefixed `orgs/{organization_id}/...`, block-public-access, SSE, TLS-only, presigned URLs ≤5 min.
+- **CORS**: allowed origins from SSM `app/cors-allowed-origins`; allowed headers include `authorization`, `content-type`, `x-organization-id`, and `idempotency-key`.
+- **Billing Webhooks**: Flow.cl (`X-Flow-Signature` / `s`) and Mercado Pago (`x-signature` + `x-request-id`) verified via constant-time HMAC-SHA256 and deduplicated via DynamoDB `IDEM#billing#...` + PostgreSQL `billing_events` unique constraint.
 
 ## 5. SSM parameter contract
 
 Prefix `/otec-aldia/${stage}/`:
 
-| Key | Type | Notes |
-|---|---|---|
-| `app/environment` | String | `prod` (default single environment) |
-| `app/cors-allowed-origins` | StringList | CloudFront domain / custom domain |
-| `db/host`, `db/port`, `db/name`, `db/username` | String | |
-| `db/password` | SecureString | |
-| `dynamodb/table-name` | String | `otec-aldia-${stage}-core` |
-| `s3/evidence-bucket` | String | `otec-aldia-${stage}-evidence` |
-| `s3/frontend-bucket` | String | |
-| `cloudfront/distribution-id`, `cloudfront/domain-name` | String | |
-| `auth/jwt-issuer`, `auth/jwt-audience` | String | |
+| Key | Type | Owner / Source | Notes |
+|---|---|---|---|
+| `app/environment` | String | CDK `DataConstruct` | `prod` (default single environment) |
+| `app/cors-allowed-origins` | String | CDK `DataConstruct` | Comma-separated allowed origins |
+| `app/public-base-url` | String | CDK `FrontendConstruct` | CloudFront HTTPS URL (or `-c publicBaseUrl=...`) |
+| `db/host`, `db/port`, `db/name` | String | CDK `DataConstruct` | RDS endpoint, port `5432`, `otec_aldia` |
+| `db/username` | String | CDK `DataConstruct` | `otec_app` (non-owner `NOBYPASSRLS` runtime role) |
+| `db/password` | SecureString | `scripts/seed-ssm.{sh,ps1}` | Password for runtime role `otec_app` |
+| `db/admin-username` | String | CDK `DataConstruct` | `otec_admin` (RDS master & migrations only) |
+| `db/admin-password` | SecureString | `scripts/seed-ssm.{sh,ps1}` | Password for `otec_admin` |
+| `dynamodb/table-name` | String | CDK `DataConstruct` | `otec-aldia-${stage}-core` |
+| `s3/evidence-bucket` | String | CDK `DataConstruct` | `otec-aldia-${stage}-evidence-${account}-${region}` |
+| `s3/frontend-bucket` | String | CDK `FrontendConstruct` | Frontend SPA bucket |
+| `cloudfront/distribution-id`, `cloudfront/domain-name` | String | CDK `FrontendConstruct` | Distribution ID & domain |
+| `auth/jwt-issuer`, `auth/jwt-audience` | String | CDK `DataConstruct` | Updated via `seed-ssm` after IdP setup |
+| `auth/jwt-secret` | SecureString | `scripts/seed-ssm.{sh,ps1}` | HS256 JWT verification secret (fail-closed if empty) |
+| `billing/uf-clp-rate` | String | CDK `DataConstruct` | Default `"38500"` CLP/UF for deterministic CLP display |
+| `billing/flow-api-key`, `billing/flow-secret-key` | SecureString | `scripts/seed-ssm.{sh,ps1}` | Flow.cl merchant key & HMAC webhook secret |
+| `billing/mercado-pago-access-token`, `billing/mercado-pago-webhook-secret` | SecureString | `scripts/seed-ssm.{sh,ps1}` | Mercado Pago access token & `x-signature` HMAC secret |
 
-Local dev: `CONFIG_SOURCE=env` reads the same keys from `.env` (see `.env.example`); `CONFIG_SOURCE=ssm` (default in Lambda) reads SSM.
+Local dev: `CONFIG_SOURCE=env` reads equivalent keys from `.env` (see `.env.example`); `CONFIG_SOURCE=ssm` (default in Lambda) reads SSM recursively.
 
-## 6. API route map (`/api/v1` + `/api/health` + `/api/public`)
+## 6. API route map (`/api/health` + `/api/v1/*` + `/api/public/*`)
 
 | Area | Routes |
 |---|---|
-| Health | `GET /api/health` |
-| Session | `GET /me`, `GET /organizations/current`, `PUT /organizations/current` |
-| SGC (Cl. 5–7) | `/sgc/documents` (CRUD, `POST /:id/approve`, `/:id/versions`), `/sgc/objectives` |
-| Cursos (Cl. 8) | `/courses`, `/course-runs`, `/course-runs/:id/participants`, `/course-runs/:id/close`, `/course-runs/:id/diplomas`, `/evidence/presign` |
-| Relatores (Cl. 7) | `/relators`, `/relators/:id/evaluations`, `/suppliers`, `/suppliers/:id/evaluations` |
-| Encuestas (Cl. 9) | `/surveys/results`, `/indicators`, `/complaints` |
-| Mejora (Cl. 10) | `/nonconformities`, `/nonconformities/:id/efficacy`, `/internal-audits`, `/management-reviews` |
-| Modo Auditoría | `/audit/readiness`, `/audit/rooms` (create/revoke), `/audit/export` |
-| Public (token) | `GET/POST /api/public/relator-upload/{token}`, `GET/POST /api/public/surveys/{token}`, `POST /api/public/complaints/{org_slug}`, `GET /api/public/verify/{diploma_code}`, `GET/POST /api/public/audit-room/{token}` |
+| Health & Norm | `GET /api/health`, `GET /api/v1/nch2728/clauses` |
+| Orgs & Switcher | `GET /api/v1/organizations`, `GET/PUT /api/v1/organizations/current`, `POST /api/v1/onboarding/complete`, `GET /api/v1/consultant/organizations` |
+| Evidence | `POST /api/v1/evidence/presign` |
+| SGC (Cl. 4–7) | `GET/POST /api/v1/sgc/documents`, `PUT /api/v1/sgc/documents/{id}`, `POST /api/v1/sgc/documents/{id}/approve`, `POST /api/v1/sgc/documents/{id}/new-version` |
+| Cursos (Cl. 8) | `GET/POST /api/v1/courses`, `PUT /api/v1/courses/{id}`, `GET/POST /api/v1/course-runs`, `GET/PUT /api/v1/course-runs/{id}`, `POST /api/v1/course-runs/{id}/close`, `GET /api/v1/course-runs/{id}/participants`, `POST /api/v1/course-runs/{id}/participants/bulk`, `PUT /api/v1/course-runs/{id}/participants/{participant_id}`, `POST /api/v1/course-runs/{id}/diplomas`, `POST /api/v1/course-runs/{id}/survey-links` |
+| Relatores & Proveedores (Cl. 7) | `GET/POST /api/v1/relators`, `GET/PUT /api/v1/relators/{id}`, `POST /api/v1/relators/{id}/upload-link`, `GET/POST /api/v1/relators/{id}/evaluations`, `GET/POST /api/v1/suppliers`, `PUT /api/v1/suppliers/{id}`, `GET/POST /api/v1/suppliers/{id}/evaluations` |
+| Encuestas & KPIs (Cl. 6, 9) | `GET /api/v1/kpis/summary`, `GET /api/v1/quality-objectives`, `PUT /api/v1/quality-objectives/{id}` |
+| Mejora & CAPA (Cl. 9–10) | `GET/POST /api/v1/capa`, `PUT /api/v1/capa/{id}`, `POST /api/v1/capa/{id}/verify-efficacy`, `GET/POST /api/v1/internal-audits`, `PUT /api/v1/internal-audits/{id}`, `POST /api/v1/internal-audits/{id}/findings/{finding_id}/promote-capa`, `GET /api/v1/management-reviews`, `POST /api/v1/management-reviews/generate`, `PUT /api/v1/management-reviews/{id}`, `POST /api/v1/management-reviews/{id}/approve` |
+| Modo Auditoría | `GET /api/v1/readiness`, `GET /api/v1/audit/export`, `GET/POST /api/v1/audit-room`, `POST /api/v1/audit-room/{id}/revoke` |
+| Billing & Plans (Phase 6) | `GET /api/v1/billing/subscription`, `POST /api/v1/billing/checkout` |
+| Public Zero-Login (`/api/public/*`) | `GET /api/public/verify/{diploma_code}`, `GET /api/public/relator-upload/{token}`, `POST /api/public/relator-upload/{token}/presign`, `POST /api/public/relator-upload/{token}/complete`, `GET/POST /api/public/surveys/{token}`, `GET/POST /api/public/complaints/{org_slug}`, `GET /api/public/audit-room/{token}`, `POST /api/public/audit-room/{token}/unlock`, `POST /api/public/webhooks/flow`, `POST /api/public/webhooks/mercado-pago`, `GET /api/public/self-assessment/questions`, `POST /api/public/self-assessment`, `GET /api/public/self-assessment/{report_token}/report.pdf` |
 
-Public routes are rate-limited and idempotent via DynamoDB TTL items.
+Public routes are rate-limited and/or idempotent via DynamoDB TTL items.
 
-## 7. Cost baseline (us-west-2, approx.)
+## 7. Cost baseline (`us-west-2`, approx.)
 
 | Item | $/mo |
 |---|---|
-| RDS db.t4g.micro Single-AZ | ~12–13 |
-| RDS 20 GB gp3 | ~2.3 |
+| RDS `db.t4g.micro` Single-AZ | ~12–13 |
+| RDS 20 GB `gp3` | ~2.3 |
 | Backups (within free allocation) | 0 |
-| Lambda, API GW, DynamoDB on-demand, SSM Standard, CloudFront, S3 (low volume) | ~1–5 |
+| Lambda, API GW, DynamoDB on-demand, EventBridge Scheduler (1/day), SSM Standard, CloudFront, S3 | ~1–5 |
 | NAT Gateway (avoided) | 0 (vs ~32) |
 | **Total** | **~$15–20** |
 

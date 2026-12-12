@@ -1,10 +1,16 @@
-# Seeds SSM secrets before first cdk deploy (and optionally updates auth/jwt-* after deploy).
+# Seeds SSM SecureString secrets before first cdk deploy (and optionally updates auth/jwt-* and billing secrets).
 param(
   [string]$Stage = 'prod',
   [string]$Region = $(if ($env:AWS_REGION) { $env:AWS_REGION } else { 'us-west-2' }),
+  [string]$DbAdminPassword = '',
   [string]$DbPassword = '',
   [string]$JwtIssuer = '',
   [string]$JwtAudience = '',
+  [string]$JwtSecret = '',
+  [string]$FlowApiKey = '',
+  [string]$FlowSecretKey = '',
+  [string]$MpAccessToken = '',
+  [string]$MpWebhookSecret = '',
   [switch]$Force
 )
 $ErrorActionPreference = 'Stop'
@@ -26,10 +32,23 @@ function Put-Param([string]$Name, [string]$Type, [string]$Value) {
   else { throw "$out" }
 }
 
+if (-not $DbAdminPassword) { $DbAdminPassword = New-RandomSecret 32 }
 if (-not $DbPassword) { $DbPassword = New-RandomSecret 32 }
+
+# Separate DB credentials: admin (RDS master & scripts/migrate.mjs) vs runtime NOBYPASSRLS otec_app.
+Put-Param "$p/db/admin-password" 'SecureString' $DbAdminPassword
 Put-Param "$p/db/password" 'SecureString' $DbPassword
 
-# auth/jwt-issuer and auth/jwt-audience are created by CDK DataStack; only update when explicitly provided.
+# Phase 6 Billing SecureStrings.
+Put-Param "$p/billing/flow-api-key" 'SecureString' $(if ($FlowApiKey) { $FlowApiKey } else { 'REPLACE_ME_FLOW_API_KEY' })
+Put-Param "$p/billing/flow-secret-key" 'SecureString' $(if ($FlowSecretKey) { $FlowSecretKey } else { New-RandomSecret 32 })
+Put-Param "$p/billing/mercado-pago-access-token" 'SecureString' $(if ($MpAccessToken) { $MpAccessToken } else { 'REPLACE_ME_MP_ACCESS_TOKEN' })
+Put-Param "$p/billing/mercado-pago-webhook-secret" 'SecureString' $(if ($MpWebhookSecret) { $MpWebhookSecret } else { New-RandomSecret 32 })
+
+# JWT HS256 secret SecureString.
+Put-Param "$p/auth/jwt-secret" 'SecureString' $(if ($JwtSecret) { $JwtSecret } else { New-RandomSecret 32 })
+
+# auth/jwt-issuer and auth/jwt-audience are created by CDK DataConstruct; only update when explicitly provided.
 if ($JwtIssuer) { Put-Param "$p/auth/jwt-issuer" 'String' $JwtIssuer }
 if ($JwtAudience) { Put-Param "$p/auth/jwt-audience" 'String' $JwtAudience }
-Write-Host 'Done. CDK DataStack creates placeholder auth/jwt-issuer and auth/jwt-audience; pass -JwtIssuer/-JwtAudience with -Force after deploy.'
+Write-Host 'Done. CDK DataConstruct creates String params (db/username=otec_app, db/admin-username=otec_admin, billing/uf-clp-rate, auth/jwt-*); pass flags with -Force to rotate secrets.'

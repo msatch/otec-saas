@@ -1,4 +1,4 @@
-import { apiData, apiPaginated, apiPublicData, apiRequest } from './client';
+import { API_PUBLIC_BASE_URL, apiBlob, apiData, apiPaginated, apiPublicData, apiRequest } from './client';
 import type {
   AuditRoom,
   AuditRoomBundle,
@@ -7,12 +7,15 @@ import type {
   ClauseNumber,
   CompleteOnboardingInput,
   CompleteOnboardingResult,
+  ConsultantOtecSummary,
   Course,
   CourseRun,
   CourseRunDetail,
   CreateAuditRoomInput,
   CreateAuditRoomResult,
   CreateCapaInput,
+  CreateCheckoutInput,
+  CreateCheckoutResult,
   CreateCourseInput,
   CreateCourseRunInput,
   CreateCourseRunResult,
@@ -35,6 +38,7 @@ import type {
   NonConformity,
   OkResponse,
   OrganizationProfile,
+  OrganizationSummary,
   PaginationParams,
   Participant,
   PresignRequest,
@@ -50,15 +54,20 @@ import type {
   RelatorDetail,
   RelatorEvaluationsResponse,
   RelatorUploadLinkResult,
+  SelfAssessmentQuestionsResponse,
+  SelfAssessmentResult,
   SgcDocument,
   SgcDocumentStatus,
   SubmitComplaintInput,
   SubmitComplaintResult,
+  SubmitSelfAssessmentInput,
+  SubscriptionStatus,
   Supplier,
   SurveyLinksResult,
   SurveyPublicInfo,
   SurveySubmitInput,
   SurveySubmitResult,
+  TrafficLight,
   UnlockAuditRoomInput,
   UpdateCapaInput,
   UpdateCourseInput,
@@ -91,7 +100,7 @@ export const api = {
   // -------------------------------------------------------------------------
   // Module 1: Organization, Onboarding & SGC Lista Maestra (Cl. 4–7)
   // -------------------------------------------------------------------------
-  organizations: () => apiData<OrganizationProfile[]>('/organizations'),
+  organizations: () => apiData<OrganizationSummary[]>('/organizations'),
   getCurrentOrganization: () => apiData<OrganizationProfile>('/organizations/current'),
   updateCurrentOrganization: (body: UpdateOrganizationInput) =>
     apiData<OrganizationProfile>('/organizations/current', { method: 'PUT', body }),
@@ -230,6 +239,7 @@ export const api = {
     apiData<CreateAuditRoomResult>('/audit-room', { method: 'POST', body }),
   revokeAuditRoom: (id: string) =>
     apiData<OkResponse>(`/audit-room/${id}/revoke`, { method: 'POST' }),
+  exportAnnualAuditZip: (year: number) => apiBlob('/audit/export', { query: { year } }),
 
   // -------------------------------------------------------------------------
   // Public Zero-Login Routes (`/api/public/*`)
@@ -273,4 +283,26 @@ export const api = {
       method: 'POST',
       body,
     }),
+
+  // -------------------------------------------------------------------------
+  // Module 6: Billing & Plan Gating, Consultant Multi-OTEC & Lead Magnet
+  // -------------------------------------------------------------------------
+  getSubscription: () => apiData<SubscriptionStatus>('/billing/subscription'),
+  createBillingCheckout: (body: CreateCheckoutInput) =>
+    apiData<CreateCheckoutResult>('/billing/checkout', { method: 'POST', body }),
+
+  listConsultantOrganizations: (
+    params?: PaginationParams & { traffic_light?: TrafficLight },
+  ) => apiPaginated<ConsultantOtecSummary>('/consultant/organizations', { query: params }),
+
+  publicGetSelfAssessmentQuestions: () =>
+    apiPublicData<SelfAssessmentQuestionsResponse>('/self-assessment/questions'),
+  publicSubmitSelfAssessment: (body: SubmitSelfAssessmentInput) =>
+    apiPublicData<SelfAssessmentResult>('/self-assessment', { method: 'POST', body }),
+  getSelfAssessmentReportPdfUrl: (reportPdfUrlOrToken: string) => {
+    if (/^https?:\/\//i.test(reportPdfUrlOrToken) || reportPdfUrlOrToken.startsWith('/')) {
+      return reportPdfUrlOrToken;
+    }
+    return `${API_PUBLIC_BASE_URL}/self-assessment/${encodeURIComponent(reportPdfUrlOrToken)}/report.pdf`;
+  },
 };
