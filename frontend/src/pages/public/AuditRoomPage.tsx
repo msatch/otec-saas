@@ -1,3 +1,4 @@
+import { missingEvidence } from '@/features/courses/evidence';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -368,7 +369,7 @@ export function AuditRoomPage() {
               {bundle.course_runs.length === 0 ? (
                 <TableEmptyRow colSpan={5} title="Sin ejecuciones registradas en el ciclo" />
               ) : (
-                bundle.course_runs.map((run) => {
+                bundle.course_runs.map(({ course_run: run, course, relator, checklist }) => {
                   const st = COURSE_RUN_STATUS_DISPLAY[run.status] ?? {
                     label: run.status,
                     color: 'default' as const,
@@ -376,20 +377,19 @@ export function AuditRoomPage() {
                   return (
                     <TableRow key={run.id} hover>
                       <TableCell sx={{ fontWeight: 500 }}>
-                        {run.course_name ?? run.course_id}
+                        {course.name}
                       </TableCell>
                       <TableCell sx={tabularSx}>
                         {run.starts_on}
                         {run.ends_on ? ` al ${run.ends_on}` : ''}
                       </TableCell>
-                      <TableCell>{run.relator_name ?? '—'}</TableCell>
+                      <TableCell>{relator?.full_name ?? '—'}</TableCell>
                       <TableCell>
                         <Chip size="small" label={st.label} color={st.color} />
                       </TableCell>
                       <TableCell sx={tabularSx}>
-                        {run.checklist
-                          ? `${run.checklist.completed_count ?? 0}/${run.checklist.total_count ?? 6}`
-                          : '—'}
+                        <Typography variant="body2">{checklist.completed_count}/{checklist.total_count}</Typography>
+                        <Typography variant="caption">{missingEvidence(checklist)}</Typography>
                       </TableCell>
                     </TableRow>
                   );

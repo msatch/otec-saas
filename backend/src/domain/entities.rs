@@ -22,6 +22,7 @@ pub struct ListMeta {
 
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct ListQuery {
+    pub incomplete: Option<bool>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
     pub search: Option<String>,
@@ -243,7 +244,27 @@ pub struct UpdateCourseRunInput {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct CourseRunListItem {
+    #[serde(flatten)]
+    pub run: CourseRun,
+    pub checklist: Clause8Checklist,
+    pub relator_name: Option<String>,
+    pub relator_status: Option<String>,
+    pub sence_code: Option<String>,
+    pub modality: String,
+}
+
+#[derive(Debug, Default)]
+pub struct CourseRunPage {
+    pub items: Vec<CourseRunListItem>,
+    pub total: i64,
+    pub cycle_total: i64,
+    pub complete: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct CourseRunDetail {
+    pub diploma_count: i64,
     pub course_run: CourseRun,
     pub course: Course,
     pub relator: Option<Relator>,

@@ -9,12 +9,26 @@ use uuid::Uuid;
 use crate::adapters::postgres::{db_err, with_tenant_tx};
 use crate::application::courses::CourseExtras;
 use crate::domain::entities::{
-    BulkParticipantRow, Course, CourseRun, CreateCourseRunInput, DiplomaVerification, ListQuery,
-    Participant, UpdateCourseInput, UpdateCourseRunInput, UpdateParticipantInput,
+    BulkParticipantRow, Course, CourseRun, CourseRunListItem, CourseRunPage, CreateCourseRunInput,
+    DiplomaVerification, ListQuery, Participant, UpdateCourseInput, UpdateCourseRunInput,
+    UpdateParticipantInput,
 };
 use crate::domain::nch2728::Modality;
 use crate::domain::tenant::TenantContext;
 use crate::ports::{CourseOpsRepository, PortError, PortResult};
+
+pub(super) const CLAUSE8: &str = include_str!("clause8.sql");
+
+pub(super) fn checklist_from_row(r: &PgRow) -> crate::domain::entities::Clause8Checklist {
+    crate::domain::readiness::compute_clause8_checklist(crate::domain::readiness::Clause8Input {
+        has_syllabus: r.get("has_syllabus"),
+        relator_habilitado: r.get("habilitado"),
+        has_attendance: r.get("has_attendance"),
+        has_grades: r.get("has_grades"),
+        participant_survey_count: r.get("surv_cnt"),
+        issued_diploma_count: r.get("qualifying_diplomas"),
+    })
+}
 
 const COURSE_COLS: &str = "id, organization_id, name, sence_code, modality, \
     duration_hours::float8 AS duration_hours, syllabus_key, objectives, \
@@ -153,16 +167,13 @@ impl CourseOpsRepository for PgCourseOpsRepository {
         .await
     }
 
-    async fn list_runs(
-        &self,
-        ctx: &TenantContext,
-        query: &ListQuery,
-    ) -> PortResult<Vec<CourseRun>> {
+    async fn list_runs(&self, ctx: &TenantContext, query: &ListQuery) -> PortResult<CourseRunPage> {
         let org_id = ctx.organization_id;
         let limit = query.normalized_limit();
         let offset = query.normalized_offset();
         let status = query.status.clone();
         let year = query.year.map(i32::from);
+        let incomplete = query.incomplete.unwrap_or(false);
         let search = query
             .search
             .as_ref()
@@ -170,15 +181,24 @@ impl CourseOpsRepository for PgCourseOpsRepository {
         with_tenant_tx(&self.pool, ctx, move |conn| {
             Box::pin(async move {
                 let rows = sqlx::query(&format!(
-                    "SELECT {RUN_COLS} \
-                     FROM course_runs cr \
-                     JOIN courses c ON c.id = cr.course_id \
-                     WHERE cr.organization_id = $1 \
-                       AND ($2::text IS NULL OR cr.status = $2) \
-                       AND ($3::int IS NULL OR EXTRACT(YEAR FROM cr.starts_on)::int = $3) \
-                       AND ($4::text IS NULL OR LOWER(c.name) LIKE $4 OR LOWER(COALESCE(cr.client_company, '')) LIKE $4) \
-                     ORDER BY cr.starts_on DESC, cr.created_at DESC \
-                     LIMIT $5 OFFSET $6"
+                    "WITH runs AS (
+                        SELECT {RUN_COLS}, cr.created_at, c.sence_code, c.modality,
+                               rel.full_name AS relator_name, rel.status AS relator_status,
+                               evidence.*, checklist.complete
+                        {CLAUSE8}
+                        WHERE cr.organization_id = $1
+                          AND ($2::text IS NULL OR cr.status = $2)
+                          AND ($3::int IS NULL OR EXTRACT(YEAR FROM cr.starts_on)::int = $3)
+                          AND ($4::text IS NULL OR LOWER(c.name) LIKE $4 OR LOWER(COALESCE(cr.client_company, '')) LIKE $4)
+                    ), totals AS (
+                        SELECT count(*) AS cycle_total, count(*) FILTER (WHERE complete) AS complete_count,
+                               count(*) FILTER (WHERE NOT $7 OR NOT complete) AS total FROM runs
+                    ), page AS (
+                        SELECT * FROM runs WHERE NOT $7 OR NOT complete
+                        ORDER BY starts_on DESC, created_at DESC, id LIMIT $5 OFFSET $6
+                    )
+                    SELECT totals.*, page.* FROM totals LEFT JOIN page ON true
+                    ORDER BY starts_on DESC, created_at DESC, id"
                 ))
                 .bind(org_id)
                 .bind(&status)
@@ -186,10 +206,29 @@ impl CourseOpsRepository for PgCourseOpsRepository {
                 .bind(&search)
                 .bind(limit)
                 .bind(offset)
+                .bind(incomplete)
                 .fetch_all(conn)
                 .await
                 .map_err(db_err)?;
-                Ok(rows.iter().map(run_from_row).collect())
+
+                // The aggregate always returns one row, even beyond the final page.
+                let items = rows.iter()
+                    .filter(|r| r.get::<Option<Uuid>, _>("id").is_some())
+                    .map(|r| CourseRunListItem {
+                        run: run_from_row(r),
+                        checklist: checklist_from_row(r),
+                        relator_name: r.get("relator_name"),
+                        relator_status: r.get("relator_status"),
+                        sence_code: r.get("sence_code"),
+                        modality: r.get("modality"),
+                    })
+                    .collect();
+                Ok(CourseRunPage {
+                    total: rows[0].get("total"),
+                    cycle_total: rows[0].get("cycle_total"),
+                    complete: rows[0].get("complete_count"),
+                    items,
+                })
             })
         })
         .await

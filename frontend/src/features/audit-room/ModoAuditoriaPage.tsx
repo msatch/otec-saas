@@ -68,12 +68,13 @@ export function ModoAuditoriaPage() {
   const [exportingZip, setExportingZip] = useState(false);
 
   const readinessQuery = useQuery({
-    queryKey: ['readiness', currentYear],
+    queryKey: ['readiness', currentYear, activeOrganizationId],
     queryFn: () => api.getReadiness(currentYear),
+    refetchOnMount: 'always',
   });
 
   const roomsQuery = useQuery({
-    queryKey: ['audit-rooms'],
+    queryKey: ['audit-rooms', activeOrganizationId],
     queryFn: () => api.listAuditRooms(),
   });
 

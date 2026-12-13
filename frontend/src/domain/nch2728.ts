@@ -32,6 +32,8 @@ export type Role = 'owner' | 'admin' | 'quality_coordinator' | 'consultant';
 export type TrafficLight = 'verde' | 'amarillo' | 'rojo';
 
 export interface PaginationMeta {
+  cycle_total?: number;
+  complete?: number;
   total: number;
   limit: number;
   offset: number;
@@ -295,6 +297,7 @@ export interface UpdateCourseRunInput {
 }
 
 export interface CourseRunDetail {
+  diploma_count?: number;
   course_run: CourseRun;
   course: Course;
   relator?: Relator | null;
@@ -841,7 +844,7 @@ export interface UnlockAuditRoomInput {
 export interface AuditRoomBundle {
   organization: OrganizationProfile;
   sgc_documents: SgcDocument[];
-  course_runs: CourseRun[];
+  course_runs: CourseRunDetail[];
   relators: Relator[];
   suppliers: Supplier[];
   kpi_summary: KpiSummary;

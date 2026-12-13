@@ -155,7 +155,7 @@ export const api = {
   updateCourse: (id: string, body: UpdateCourseInput) =>
     apiData<Course>(`/courses/${id}`, { method: 'PUT', body }),
 
-  listCourseRuns: (params?: PaginationParams & { course_id?: string }) =>
+  listCourseRuns: (params?: PaginationParams & { course_id?: string; incomplete?: boolean }) =>
     apiPaginated<CourseRun>('/course-runs', { query: params }),
   createCourseRun: (body: CreateCourseRunInput) =>
     apiData<CreateCourseRunResult>('/course-runs', { method: 'POST', body }),

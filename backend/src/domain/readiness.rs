@@ -202,11 +202,11 @@ pub fn compute_readiness_score(input: &ReadinessInput) -> ReadinessReport {
         gaps.push(ReadinessGap {
             clause: 8,
             severity: "high".to_owned(),
-            message: format!(
-                "{} Carpeta(s) de Curso incompletas en el ciclo actual.",
-                input.total_course_runs - input.complete_course_runs
-            ),
-            action_route: "/app/cursos".to_owned(),
+            message: match input.total_course_runs - input.complete_course_runs {
+                1 => "Ver 1 carpeta pendiente".to_owned(),
+                count => format!("Ver {count} carpetas pendientes"),
+            },
+            action_route: format!("/cursos?year={}&incomplete=true", input.year),
         });
     }
 

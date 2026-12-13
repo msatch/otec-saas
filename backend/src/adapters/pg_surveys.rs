@@ -1,3 +1,4 @@
+use crate::adapters::pg_courses::CLAUSE8;
 use async_trait::async_trait;
 use chrono::{Datelike, NaiveDate, Utc};
 use sqlx::{PgConnection, PgPool, Row};
@@ -90,22 +91,13 @@ pub(crate) async fn compute_kpi_summary_in_tx(
     .map_err(db_err)?;
     let client_satisfaction: Option<f64> = client_row.get("sat");
 
-    let folder_row = sqlx::query(
-        "SELECT COUNT(*) FILTER (WHERE cr.status = 'closed')::float8 AS total_closed, \
-                COUNT(*) FILTER (WHERE cr.status = 'closed' \
-                  AND c.syllabus_key IS NOT NULL \
-                  AND rel.status = 'habilitado' \
-                  AND cr.attendance_key IS NOT NULL \
-                  AND cr.grades_key IS NOT NULL \
-                  AND EXISTS (SELECT 1 FROM survey_responses sr WHERE sr.course_run_id = cr.id AND sr.respondent_type = 'participant') \
-                  AND EXISTS (SELECT 1 FROM participants p WHERE p.course_run_id = cr.id AND p.diploma_code IS NOT NULL) \
-                )::float8 AS complete_closed \
-         FROM course_runs cr \
-         JOIN courses c ON c.id = cr.course_id \
-         LEFT JOIN relators rel ON rel.id = cr.relator_id \
-         WHERE cr.organization_id = $1 \
-           AND EXTRACT(YEAR FROM cr.starts_on)::smallint = $2",
-    )
+    let folder_row = sqlx::query(&format!(
+        "SELECT COUNT(*)::float8 AS total_closed,
+                COUNT(*) FILTER (WHERE complete)::float8 AS complete_closed
+         {CLAUSE8}
+         WHERE cr.organization_id = $1 AND cr.status = 'closed'
+           AND EXTRACT(YEAR FROM cr.starts_on)::smallint = $2"
+    ))
     .bind(org_id)
     .bind(year)
     .fetch_one(&mut *conn)

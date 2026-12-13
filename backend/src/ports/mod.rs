@@ -11,16 +11,16 @@ use crate::domain::billing::PlanAction;
 use crate::domain::entities::{
     AuditRoom, AuthenticatedUserProfile, BillingEventRecord, BillingInvoiceDetails,
     BulkParticipantRow, CompleteOnboardingInput, ConsultantLinkedOrg, Course, CourseRun,
-    CreateAuditRoomInput, CreateCapaInput, CreateCourseRunInput, CreateEvaluationInput,
-    CreateInternalAuditInput, CreateRelatorInput, CreateSgcDocumentInput, CreateSupplierInput,
-    Evaluation, InternalAudit, KpiSummary, ListQuery, ManagementReview, NewCourse,
-    NewSelfAssessmentLead, NonConformity, Organization, OrganizationProfile, Participant,
-    QualityObjective, ReadinessReport, RecordBillingMutation, Relator, SelfAssessmentLeadRecord,
-    SgcDocument, SubmitComplaintInput, SubscriptionRecord, Supplier, TeamMember, TokenRecord,
-    UpdateBillingInvoiceInput, UpdateCapaInput, UpdateCourseInput, UpdateCourseRunInput,
-    UpdateInternalAuditInput, UpdateManagementReviewInput, UpdateOrganizationInput,
-    UpdateParticipantInput, UpdateQualityObjectiveInput, UpdateRelatorInput,
-    UpdateSgcDocumentInput, UpdateSupplierInput, UpdateUserProfileInput,
+    CourseRunPage, CreateAuditRoomInput, CreateCapaInput, CreateCourseRunInput,
+    CreateEvaluationInput, CreateInternalAuditInput, CreateRelatorInput, CreateSgcDocumentInput,
+    CreateSupplierInput, Evaluation, InternalAudit, KpiSummary, ListQuery, ManagementReview,
+    NewCourse, NewSelfAssessmentLead, NonConformity, Organization, OrganizationProfile,
+    Participant, QualityObjective, ReadinessReport, RecordBillingMutation, Relator,
+    SelfAssessmentLeadRecord, SgcDocument, SubmitComplaintInput, SubscriptionRecord, Supplier,
+    TeamMember, TokenRecord, UpdateBillingInvoiceInput, UpdateCapaInput, UpdateCourseInput,
+    UpdateCourseRunInput, UpdateInternalAuditInput, UpdateManagementReviewInput,
+    UpdateOrganizationInput, UpdateParticipantInput, UpdateQualityObjectiveInput,
+    UpdateRelatorInput, UpdateSgcDocumentInput, UpdateSupplierInput, UpdateUserProfileInput,
 };
 use crate::domain::jwt::{GoogleIdClaims, GoogleJwks};
 use crate::domain::readiness::ReadinessInput;
@@ -224,8 +224,7 @@ pub trait CourseOpsRepository: Send + Sync {
         course_id: Uuid,
         input: &UpdateCourseInput,
     ) -> PortResult<Course>;
-    async fn list_runs(&self, ctx: &TenantContext, query: &ListQuery)
-        -> PortResult<Vec<CourseRun>>;
+    async fn list_runs(&self, ctx: &TenantContext, query: &ListQuery) -> PortResult<CourseRunPage>;
     async fn create_run(
         &self,
         ctx: &TenantContext,

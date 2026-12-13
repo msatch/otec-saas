@@ -64,7 +64,7 @@ CREATE POLICY tenant_isolation ON T
 |---|---|---|---|---|---|
 | 1 | Append immutable audit event | `ORG#<org_id>#AUDIT` | `TS#<iso8601>#<ulid>` | `ORG#<org_id>#CLAUSE#<4..10>` / `TS#<iso8601>#<ulid>` | None (≥3 yrs) |
 | 2 | Magic token (`relator_upload`, `qr_survey`, `client_survey`, `audit_room`, `diploma_verify`) | `TOKEN#<sha256>` | `META` | — | `expires_at` |
-| 3 | Cached readiness score | `ORG#<org_id>#READINESS` | `CYCLE#<year>` | — | +300s (stale marker on invalidate) |
+| 3 | Cached current-year readiness score | `ORG#<org_id>#READINESS` | `CYCLE#<year>#v2` | — | +300s (stale marker on invalidate) |
 | 4 | Sliding-window rate limit counter (`survey`, `complaint`, `audit_pin`, `self_assessment`) | `RATELIMIT#<scope>#<key>` | `WIN#<epoch_bucket>` | — | Window end + 60s |
 | 5 | Billing webhook idempotency (`flow`, `mercado_pago`) | `IDEM#billing#<provider>#<event_id>` | `META` | — | +30 days |
 | 6 | Lead magnet idempotency | `IDEM#self_assessment#<sha256_key>` | `META` | — | +24 hours |

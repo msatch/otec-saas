@@ -39,6 +39,12 @@ Computed deterministically from `course_runs` + `courses` + `relators` + `partic
 5. `surveys_collected`: `COUNT(survey_responses WHERE respondent_type = 'participant') > 0` (*Encuestas de satisfacción recolectadas*)
 6. `diplomas_issued`: `EXISTS (participants WHERE passed = true AND diploma_code IS NOT NULL)` (*Diplomas / certificados emitidos*)
 
+The run list, readiness, audit room and closed-course KPI share these six rules. The KPI considers only closed executions. Readiness includes every execution starting in the cycle. A diploma issued through inferred eligibility counts toward `diploma_count`. Only a code attached to an explicitly approved participant satisfies the diploma check. Issuing a diploma never changes a participant’s recorded outcome.
+
+Use `GET /api/v1/course-runs?year=2026&incomplete=true` for a Clause 8 gap. The pending filter requires a four-digit start year. False or omitted includes both complete and incomplete folders. Each list row contains its checklist. Within the selected year, status and search, `meta.cycle_total` counts all runs and `meta.complete` counts complete folders. `meta.total` counts matches after applying the pending filter and before limit and offset.
+
+Follow a gap to the filtered list and retain the query on the return trip. Open pending checks beside the relevant upload, survey or review action. For incomplete evidence the coordinator can review or confirm closure. Closure records the existing event independently of checklist progress. Consultants may inspect the folder without changing it.
+
 ### 1.5 1-Click Branded Diploma Issuance & Public Verification
 - `POST /api/v1/course-runs/{id}/diplomas`:
   - Finds all participants in the run where `passed = true` (or `attendance_pct >= 75.0 AND (final_grade IS NULL OR final_grade >= 4.0)` if `passed` is unset).
@@ -58,9 +64,9 @@ Computed deterministically from `course_runs` + `courses` + `relators` + `partic
 | `GET /api/v1/courses` | List catalog courses (filter: `active`, `modality`, `search`) |
 | `POST /api/v1/courses` | Create catalog course |
 | `PUT /api/v1/courses/{id}` | Update catalog course |
-| `GET /api/v1/course-runs` | List course runs (filter: `status`, `course_id`, `year`) |
+| `GET /api/v1/course-runs` | List runs with checklists. Filter by `status`, `search`, `year` and `incomplete` before pagination. |
 | `POST /api/v1/course-runs` | Create course run (returns run + `relator_warning?` + initial survey URLs) |
-| `GET /api/v1/course-runs/{id}` | Get full *Carpeta del Curso* (run, course, relator + warning, 6-item `checklist`, participant counts) |
+| `GET /api/v1/course-runs/{id}` | Get full *Carpeta del Curso* (run, course, relator + warning, 6-item `checklist`, participant counts, `diploma_count`) |
 | `PUT /api/v1/course-runs/{id}` | Update run metadata, `relator_id`, `attendance_key`, `grades_key`, `unlock_diploma_on_survey`, `status` |
 | `POST /api/v1/course-runs/{id}/close` | Close run (`status = 'closed'`, `closed_at = now()`, appends `audit_event`, invalidates readiness cache) |
 | `GET /api/v1/course-runs/{id}/participants` | List participants of run |

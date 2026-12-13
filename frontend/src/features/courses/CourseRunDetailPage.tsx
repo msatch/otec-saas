@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useTenant } from '@/app/TenantContext';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
@@ -34,7 +35,7 @@ import WorkspacePremiumOutlinedIcon from '@mui/icons-material/WorkspacePremiumOu
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import PeopleOutlineIcon from '@mui/icons-material/PeopleOutline';
 import { api } from '@/api/endpoints';
-import { ApiError } from '@/api/client';
+import { ApiError, getTenant } from '@/api/client';
 import { QrCodeBox } from '@/components/QrCodeBox';
 import { UpgradePlanDialog } from '@/features/billing/UpgradePlanDialog';
 import type { DiplomaPayload, Participant, SurveyLinksResult } from '@/domain/nch2728';
@@ -54,7 +55,21 @@ function getErrorMessage(err: unknown): string {
 
 export function CourseRunDetailPage() {
   const { runId = '' } = useParams<{ runId: string }>();
+  const { activeOrganizationId } = useTenant();
+  return <CourseFolder key={[activeOrganizationId, runId].join('/')} runId={runId} />;
+}
+
+type UploadKind = 'attendance' | 'grades' | 'syllabus';
+
+function CourseFolder({ runId }: { runId: string }) {
+  const { activeOrganizationId, activeOrganization, isLoadingOrganizations } = useTenant();
+  const readOnly = isLoadingOrganizations || activeOrganization?.role === 'consultant';
   const navigate = useNavigate();
+  const back = '/cursos' + useLocation().search;
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [review, setReview] = useState<'course' | 'relator' | null>(null);
+  const participantsRef = useRef<HTMLDivElement>(null);
+  const syllabusRef = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
 
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -64,19 +79,21 @@ export function CourseRunDetailPage() {
   const [surveyDialogOpen, setSurveyDialogOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [upgradeModalReason, setUpgradeModalReason] = useState<string | null>(null);
-  const [uploadingKind, setUploadingKind] = useState<'attendance' | 'grades' | null>(null);
+  const [uploadingKind, setUploadingKind] = useState<UploadKind | null>(null);
 
   const attendanceInputRef = useRef<HTMLInputElement | null>(null);
   const gradesInputRef = useRef<HTMLInputElement | null>(null);
 
   const detailQuery = useQuery({
-    queryKey: ['course-run', runId],
+    queryKey: ['course-run', runId, activeOrganizationId],
+    refetchOnMount: 'always',
     queryFn: () => api.getCourseRun(runId),
     enabled: Boolean(runId),
   });
 
   const participantsQuery = useQuery({
-    queryKey: ['course-run-participants', runId],
+    queryKey: ['course-run-participants', runId, activeOrganizationId],
+    refetchOnMount: 'always',
     queryFn: () => api.listParticipants(runId, { limit: 200 }),
     enabled: Boolean(runId),
   });
@@ -86,6 +103,7 @@ export function CourseRunDetailPage() {
     void queryClient.invalidateQueries({ queryKey: ['course-run-participants', runId] });
     void queryClient.invalidateQueries({ queryKey: ['course-runs'] });
     void queryClient.invalidateQueries({ queryKey: ['readiness'] });
+    void queryClient.invalidateQueries({ queryKey: ['kpis-summary'] });
   };
 
   const updateParticipantMutation = useMutation({
@@ -94,7 +112,11 @@ export function CourseRunDetailPage() {
       body,
     }: {
       participantId: string;
-      body: { final_grade?: number | null; attendance_pct?: number | null; passed?: boolean | null };
+      body: {
+        final_grade?: number | null;
+        attendance_pct?: number | null;
+        passed?: boolean | null;
+      };
     }) => api.updateParticipant(runId, participantId, body),
     onSuccess: () => invalidateAll(),
     onError: (err) => setActionError(getErrorMessage(err)),
@@ -103,9 +125,7 @@ export function CourseRunDetailPage() {
   const handleWriteError = (err: unknown) => {
     if (
       err instanceof ApiError &&
-      (err.status === 402 ||
-        err.code === 'PLAN_LIMIT_EXCEEDED' ||
-        err.code === 'TRIAL_EXPIRED')
+      (err.status === 402 || err.code === 'PLAN_LIMIT_EXCEEDED' || err.code === 'TRIAL_EXPIRED')
     ) {
       setUpgradeModalReason(err.message);
       setActionError(err.message);
@@ -144,17 +164,21 @@ export function CourseRunDetailPage() {
     onError: handleWriteError,
   });
 
-  const handleEvidenceUpload = async (kind: 'attendance' | 'grades', file: File) => {
+  const handleEvidenceUpload = async (kind: UploadKind, file: File) => {
     setActionError(null);
+    if (readOnly || !detailQuery.data) return;
+    const courseId = detailQuery.data.course.id;
+    const tenantAtStart = getTenant();
     setUploadingKind(kind);
     try {
       const presign = await api.presignEvidence({
-        module: 'course-runs',
-        entity_id: runId,
+        module: kind === 'syllabus' ? 'courses' : 'course-runs',
+        entity_id: kind === 'syllabus' ? courseId : runId,
         filename: `${kind}-${file.name}`,
         content_type: file.type || 'application/pdf',
         operation: 'put',
       });
+      if (getTenant() !== tenantAtStart) return;
       const putRes = await fetch(presign.url, {
         method: 'PUT',
         headers: { 'Content-Type': file.type || 'application/pdf' },
@@ -163,10 +187,17 @@ export function CourseRunDetailPage() {
       if (!putRes.ok) {
         throw new Error('No se pudo subir el archivo de respaldo a S3.');
       }
-      await api.updateCourseRun(
-        runId,
-        kind === 'attendance' ? { attendance_key: presign.key } : { grades_key: presign.key },
-      );
+      if (getTenant() !== tenantAtStart) return;
+      if (kind === 'syllabus') {
+        await api.updateCourse(courseId, { syllabus_key: presign.key });
+        void queryClient.invalidateQueries({ queryKey: ['courses'] });
+        void queryClient.invalidateQueries({ queryKey: ['course-run'] });
+      } else {
+        await api.updateCourseRun(
+          runId,
+          kind === 'attendance' ? { attendance_key: presign.key } : { grades_key: presign.key },
+        );
+      }
       invalidateAll();
     } catch (err) {
       setActionError(getErrorMessage(err));
@@ -188,7 +219,7 @@ export function CourseRunDetailPage() {
     return (
       <Stack spacing={2}>
         <Box>
-          <Button size="small" startIcon={<ArrowBackIcon />} onClick={() => navigate('/cursos')}>
+          <Button size="small" startIcon={<ArrowBackIcon />} onClick={() => navigate(back)}>
             Volver a Cursos
           </Button>
         </Box>
@@ -201,6 +232,8 @@ export function CourseRunDetailPage() {
 
   const { course_run: run, course, relator, relator_warning, checklist } = detailQuery.data;
   const participants: Participant[] = participantsQuery.data?.data ?? [];
+  const diplomaCount =
+    detailQuery.data.diploma_count ?? participants.filter((p) => p.diploma_code).length;
   const statusInfo = COURSE_RUN_STATUS_DISPLAY[run.status] ?? {
     label: run.status,
     color: 'default' as const,
@@ -211,31 +244,75 @@ export function CourseRunDetailPage() {
       key: 'syllabus_linked',
       label: 'Diseño instruccional vinculado',
       done: checklist.syllabus_linked,
+      action: (
+        <Button size="small" onClick={() => setReview('course')}>
+          Revisar diseño
+        </Button>
+      ),
     },
     {
       key: 'relator_habilitado',
       label: 'Relator asignado con carpeta vigente (Habilitado)',
       done: checklist.relator_habilitado,
+      action: (
+        <Button size="small" onClick={() => setReview('relator')}>
+          Revisar Relator
+        </Button>
+      ),
     },
     {
       key: 'attendance_attached',
       label: 'Respaldo de asistencia adjunto (LCE / SIRA)',
       done: checklist.attendance_attached,
+      action: (
+        <Button
+          size="small"
+          disabled={!!uploadingKind}
+          onClick={() => attendanceInputRef.current?.click()}
+        >
+          {uploadingKind === 'attendance' ? 'Subiendo asistencia…' : 'Adjuntar asistencia'}
+        </Button>
+      ),
     },
     {
       key: 'grades_recorded',
       label: 'Registro de evaluaciones y notas finales',
       done: checklist.grades_recorded,
+      action: (
+        <Button
+          size="small"
+          disabled={!!uploadingKind}
+          onClick={() => gradesInputRef.current?.click()}
+        >
+          {uploadingKind === 'grades' ? 'Subiendo notas…' : 'Adjuntar notas'}
+        </Button>
+      ),
     },
     {
       key: 'surveys_collected',
-      label: 'Encuestas de satisfacción recolectadas',
+      label: checklist.surveys_collected
+        ? 'Encuestas de satisfacción recolectadas'
+        : 'Falta una respuesta de participante',
       done: checklist.surveys_collected,
+      action: (
+        <Button
+          size="small"
+          disabled={surveyLinksMutation.isPending}
+          onClick={() => surveyLinksMutation.mutate()}
+        >
+          Mostrar QR
+        </Button>
+      ),
     },
     {
       key: 'diplomas_issued',
       label: 'Diplomas / certificados emitidos',
       done: checklist.diplomas_issued,
+      action: (
+        <Button size="small" onClick={() => participantsRef.current?.focus()}>
+          Revisar aprobados
+        </Button>
+      ),
     },
   ];
   const completedCount = checklistItems.filter((i) => i.done).length;
@@ -248,7 +325,7 @@ export function CourseRunDetailPage() {
             size="small"
             variant="text"
             startIcon={<ArrowBackIcon />}
-            onClick={() => navigate('/cursos')}
+            onClick={() => navigate(back)}
             sx={{ px: 0.5, ml: -0.5 }}
           >
             Volver a Cursos
@@ -274,42 +351,117 @@ export function CourseRunDetailPage() {
           </>
         }
         actions={
-          <>
-            <Button
-              variant="outlined"
-              size="small"
-              startIcon={<QrCode2Icon />}
-              disabled={surveyLinksMutation.isPending}
-              onClick={() => surveyLinksMutation.mutate()}
-            >
-              QR Encuestas
-            </Button>
-            <Button
-              variant="contained"
-              size="small"
-              color="primary"
-              startIcon={<WorkspacePremiumOutlinedIcon />}
-              disabled={issueDiplomasMutation.isPending}
-              onClick={() => issueDiplomasMutation.mutate()}
-            >
-              {issueDiplomasMutation.isPending ? 'Emitiendo…' : 'Emitir Diplomas'}
-            </Button>
-            {run.status !== 'closed' && (
+          !readOnly && (
+            <>
               <Button
                 variant="outlined"
                 size="small"
-                color="success"
-                startIcon={<LockOutlinedIcon />}
-                disabled={closeRunMutation.isPending}
-                onClick={() => closeRunMutation.mutate()}
+                startIcon={<QrCode2Icon />}
+                disabled={surveyLinksMutation.isPending}
+                onClick={() => surveyLinksMutation.mutate()}
               >
-                Cerrar Curso
+                QR Encuestas
               </Button>
-            )}
-          </>
+              <Button
+                variant="contained"
+                size="small"
+                color="primary"
+                startIcon={<WorkspacePremiumOutlinedIcon />}
+                disabled={issueDiplomasMutation.isPending}
+                onClick={() => issueDiplomasMutation.mutate()}
+              >
+                {issueDiplomasMutation.isPending ? 'Emitiendo…' : 'Emitir Diplomas'}
+              </Button>
+              {run.status !== 'closed' && (
+                <Button
+                  variant="outlined"
+                  size="small"
+                  color="success"
+                  startIcon={<LockOutlinedIcon />}
+                  disabled={closeRunMutation.isPending}
+                  onClick={() =>
+                    completedCount === 6 ? closeRunMutation.mutate() : setConfirmClose(true)
+                  }
+                >
+                  Cerrar Curso
+                </Button>
+              )}
+            </>
+          )
         }
       />
 
+      {readOnly && (
+        <Alert severity="info">
+          Solo lectura. El equipo de la OTEC puede completar los respaldos pendientes.
+        </Alert>
+      )}
+      <Dialog open={confirmClose} onClose={() => setConfirmClose(false)}>
+        <DialogTitle>Cerrar ejecución con respaldos pendientes</DialogTitle>
+        <DialogContent>
+          {completedCount === 5
+            ? 'Queda 1 respaldo pendiente.'
+            : `Quedan ${6 - completedCount} respaldos pendientes.`}{' '}
+          Puedes cerrar la ejecución y revisar la carpeta después.
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmClose(false)}>Revisar carpeta</Button>
+          <Button
+            disabled={readOnly || closeRunMutation.isPending}
+            onClick={() => {
+              setConfirmClose(false);
+              closeRunMutation.mutate();
+            }}
+          >
+            Cerrar ejecución
+          </Button>
+        </DialogActions>
+      </Dialog>
+      <Dialog open={review !== null} onClose={() => setReview(null)}>
+        <DialogTitle>{review === 'course' ? course.name : 'Relator de la ejecución'}</DialogTitle>
+        <DialogContent>
+          {review === 'course' ? (
+            <Stack spacing={1}>
+              <Typography>{course.objectives ?? 'Sin objetivos registrados'}</Typography>
+              <Typography>
+                {course.evaluation_method ?? 'Sin método de evaluación registrado'}
+              </Typography>
+              <Typography>El diseño se vincula a todas las ejecuciones de este curso.</Typography>
+              <Button
+                disabled={readOnly || !!uploadingKind}
+                onClick={() => syllabusRef.current?.click()}
+              >
+                Adjuntar diseño instruccional
+              </Button>
+            </Stack>
+          ) : (
+            <Typography>
+              {relator
+                ? relator.full_name + ' · ' + (relator_warning?.message ?? relator.status)
+                : 'Sin Relator asignado. Solicita la asignación al coordinador de la OTEC.'}
+            </Typography>
+          )}
+        </DialogContent>
+        <DialogActions>
+          {review === 'relator' && (
+            <Button onClick={() => navigate('/relatores')}>Ver Relatores</Button>
+          )}
+          <Button onClick={() => setReview(null)}>Volver a la carpeta</Button>
+        </DialogActions>
+      </Dialog>
+      <input
+        hidden
+        type="file"
+        ref={syllabusRef}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) {
+            setReview(null);
+            void handleEvidenceUpload('syllabus', file);
+          }
+          e.target.value = '';
+        }}
+      />
       {actionError && (
         <Alert severity="error" onClose={() => setActionError(null)}>
           {actionError}
@@ -354,75 +506,108 @@ export function CourseRunDetailPage() {
                 ) : (
                   <RadioButtonUncheckedIcon color="warning" fontSize="small" />
                 )}
-                <Typography
-                  variant="body2"
-                  color={item.done ? 'text.primary' : 'text.secondary'}
-                  fontWeight={item.done ? 500 : 400}
-                >
-                  {item.label}
-                </Typography>
+                <Box>
+                  <Typography
+                    variant="body2"
+                    color={item.done ? 'text.primary' : 'text.secondary'}
+                    fontWeight={item.done ? 500 : 400}
+                  >
+                    {item.label}
+                  </Typography>
+                  {item.key === 'surveys_collected' && (
+                    <>
+                      <Typography variant="caption" display="block">
+                        Respuestas de participantes: {detailQuery.data.survey_response_count}
+                      </Typography>
+                      <Button
+                        size="small"
+                        disabled={detailQuery.isFetching}
+                        onClick={invalidateAll}
+                      >
+                        Actualizar respuestas
+                      </Button>
+                    </>
+                  )}
+                  {item.key === 'diplomas_issued' && (
+                    <Typography variant="caption" display="block">
+                      Diplomas emitidos: {diplomaCount}
+                      {!item.done && diplomaCount > 0 && (
+                        <Box component="span" display="block">
+                          Ningún diploma corresponde a una aprobación registrada. Revisa la nómina.
+                        </Box>
+                      )}
+                    </Typography>
+                  )}
+                  {!readOnly && !item.done && item.action}
+                </Box>
               </Stack>
             ))}
           </Box>
 
           <Divider />
 
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-            <input
-              ref={attendanceInputRef}
-              type="file"
-              hidden
-              accept=".pdf,.xlsx,.xls,.csv,.png,.jpg,.jpeg"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) void handleEvidenceUpload('attendance', file);
-                e.target.value = '';
-              }}
-            />
-            <Button
-              size="small"
-              variant="outlined"
-              startIcon={<UploadFileOutlinedIcon />}
-              disabled={uploadingKind !== null}
-              onClick={() => attendanceInputRef.current?.click()}
-            >
-              {uploadingKind === 'attendance'
-                ? 'Subiendo asistencia…'
-                : run.attendance_key
-                  ? 'Reemplazar Asistencia (LCE/SIRA)'
-                  : 'Adjuntar Asistencia (LCE/SIRA)'}
-            </Button>
+          {!readOnly && (
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+              <input
+                ref={attendanceInputRef}
+                type="file"
+                hidden
+                accept=".pdf,.xlsx,.xls,.csv,.png,.jpg,.jpeg"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void handleEvidenceUpload('attendance', file);
+                  e.target.value = '';
+                }}
+              />
+              {checklist.attendance_attached && (
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<UploadFileOutlinedIcon />}
+                  disabled={uploadingKind !== null}
+                  onClick={() => attendanceInputRef.current?.click()}
+                >
+                  {uploadingKind === 'attendance'
+                    ? 'Subiendo asistencia…'
+                    : run.attendance_key
+                      ? 'Reemplazar Asistencia (LCE/SIRA)'
+                      : 'Adjuntar Asistencia (LCE/SIRA)'}
+                </Button>
+              )}
 
-            <input
-              ref={gradesInputRef}
-              type="file"
-              hidden
-              accept=".pdf,.xlsx,.xls,.csv,.png,.jpg,.jpeg"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) void handleEvidenceUpload('grades', file);
-                e.target.value = '';
-              }}
-            />
-            <Button
-              size="small"
-              variant="outlined"
-              startIcon={<UploadFileOutlinedIcon />}
-              disabled={uploadingKind !== null}
-              onClick={() => gradesInputRef.current?.click()}
-            >
-              {uploadingKind === 'grades'
-                ? 'Subiendo notas…'
-                : run.grades_key
-                  ? 'Reemplazar Planilla de Notas'
-                  : 'Adjuntar Planilla de Notas'}
-            </Button>
-          </Stack>
+              <input
+                ref={gradesInputRef}
+                type="file"
+                hidden
+                accept=".pdf,.xlsx,.xls,.csv,.png,.jpg,.jpeg"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void handleEvidenceUpload('grades', file);
+                  e.target.value = '';
+                }}
+              />
+              {checklist.grades_recorded && (
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<UploadFileOutlinedIcon />}
+                  disabled={uploadingKind !== null}
+                  onClick={() => gradesInputRef.current?.click()}
+                >
+                  {uploadingKind === 'grades'
+                    ? 'Subiendo notas…'
+                    : run.grades_key
+                      ? 'Reemplazar Planilla de Notas'
+                      : 'Adjuntar Planilla de Notas'}
+                </Button>
+              )}
+            </Stack>
+          )}
         </Stack>
       </Paper>
 
       {/* Participants Table */}
-      <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
+      <Paper ref={participantsRef} tabIndex={-1} variant="outlined" sx={{ overflow: 'hidden' }}>
         <Stack
           direction={{ xs: 'column', sm: 'row' }}
           justifyContent="space-between"
@@ -433,13 +618,15 @@ export function CourseRunDetailPage() {
           <Box>
             <Typography variant="h6">Nómina de Participantes ({participants.length})</Typography>
             <Typography variant="caption" color="text.secondary">
-              Edita asistencia (%) y nota final (1,0 a 7,0) directamente en la tabla.
+              El botón Emitir Diplomas incluye a quienes estén aprobados. Sin decisión registrada,
+              se exige al menos 75 % de asistencia y nota mínima 4,0 si hay nota.
             </Typography>
           </Box>
           <Button
             size="small"
             variant="contained"
             startIcon={<GroupAddOutlinedIcon />}
+            disabled={readOnly}
             onClick={() => setBulkOpen(true)}
           >
             Importar CSV / Pegar Nómina
@@ -486,6 +673,7 @@ export function CourseRunDetailPage() {
                     <TableCell sx={monoSx}>{p.rut}</TableCell>
                     <TableCell sx={{ width: 130 }}>
                       <TextField
+                        disabled={readOnly}
                         size="small"
                         type="number"
                         defaultValue={p.attendance_pct ?? ''}
@@ -509,6 +697,7 @@ export function CourseRunDetailPage() {
                     </TableCell>
                     <TableCell sx={{ width: 120 }}>
                       <TextField
+                        disabled={readOnly}
                         size="small"
                         type="number"
                         defaultValue={p.final_grade ?? ''}
@@ -532,7 +721,9 @@ export function CourseRunDetailPage() {
                     </TableCell>
                     <TableCell>
                       <Checkbox
+                        disabled={readOnly}
                         size="small"
+                        indeterminate={p.passed == null}
                         checked={Boolean(p.passed)}
                         inputProps={{
                           'aria-label': `Aprobado ${p.full_name}`,
@@ -562,11 +753,7 @@ export function CourseRunDetailPage() {
         </TableContainer>
       </Paper>
 
-      <BulkParticipantsDialog
-        open={bulkOpen}
-        runId={runId}
-        onClose={() => setBulkOpen(false)}
-      />
+      <BulkParticipantsDialog open={bulkOpen} runId={runId} onClose={() => setBulkOpen(false)} />
 
       <DiplomaPrintDialog
         open={diplomaDialogOpen}
