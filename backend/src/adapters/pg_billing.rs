@@ -30,8 +30,8 @@ impl BillingRepository for PgBillingRepository {
         with_tenant_tx(&self.pool, ctx, move |conn| {
             Box::pin(async move {
                 let row = sqlx::query(
-                    "SELECT id, plan, plan_status, billing_provider, \
-                            billing_rut, billing_legal_name, billing_giro, billing_email, \
+                    "SELECT id, plan, platform.access(id) AS plan_status, billing_provider, \
+                            billing_rut, billing_legal_name, billing_giro, billing_address,billing_municipality,billing_city,billing_email, \
                             trial_starts_at, trial_ends_at, current_period_start, current_period_end \
                      FROM organizations WHERE id = $1",
                 )
@@ -48,6 +48,9 @@ impl BillingRepository for PgBillingRepository {
                     billing_rut: row.get("billing_rut"),
                     billing_legal_name: row.get("billing_legal_name"),
                     billing_giro: row.get("billing_giro"),
+                    billing_address: row.get("billing_address"),
+                    billing_municipality: row.get("billing_municipality"),
+                    billing_city: row.get("billing_city"),
                     billing_email: row.get("billing_email"),
                     trial_starts_at: row.get("trial_starts_at"),
                     trial_ends_at: row.get("trial_ends_at"),
@@ -244,6 +247,9 @@ impl BillingRepository for PgBillingRepository {
         let rut = input.billing_rut.clone();
         let legal_name = input.billing_legal_name.clone();
         let giro = input.billing_giro.clone();
+        let address = input.billing_address.clone();
+        let city = input.billing_city.clone();
+        let municipality = input.billing_municipality.clone();
         let email = input.billing_email.clone();
         with_tenant_tx(&self.pool, ctx, move |conn| {
             Box::pin(async move {
@@ -252,16 +258,16 @@ impl BillingRepository for PgBillingRepository {
                      SET billing_rut = $2, \
                          billing_legal_name = $3, \
                          billing_giro = $4, \
-                         billing_email = $5, \
+                         billing_email = $5,billing_address=$6,billing_municipality=$7,billing_city=$8, \
                          updated_at = now() \
                      WHERE id = $1 \
-                     RETURNING billing_rut, billing_legal_name, billing_giro, billing_email",
+                     RETURNING billing_rut, billing_legal_name, billing_giro, billing_address,billing_municipality,billing_city,billing_email",
                 )
                 .bind(org_id)
                 .bind(&rut)
                 .bind(&legal_name)
                 .bind(giro.as_deref())
-                .bind(&email)
+                .bind(&email).bind(address).bind(municipality).bind(city)
                 .fetch_one(conn)
                 .await
                 .map_err(db_err)?;
@@ -270,6 +276,9 @@ impl BillingRepository for PgBillingRepository {
                     billing_rut: row.get("billing_rut"),
                     billing_legal_name: row.get("billing_legal_name"),
                     billing_giro: row.get("billing_giro"),
+                    billing_address: row.get("billing_address"),
+                    billing_municipality: row.get("billing_municipality"),
+                    billing_city: row.get("billing_city"),
                     billing_email: row.get("billing_email"),
                 })
             })

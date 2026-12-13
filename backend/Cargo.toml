@@ -36,6 +36,8 @@ argon2 = "0.5"
 rand = "0.8"
 rsa = { version = "0.9", features = ["sha2"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+webauthn-rs = { version = "0.5", features = ["danger-allow-state-serialisation"] }
+openssl = { version = "0.10.82", features = ["vendored"] }
 
 [profile.release]
 opt-level = 3

@@ -93,7 +93,7 @@ impl OrganizationRepository for PgRepository {
             Box::pin(async move {
                 let rows = sqlx::query(
                     "SELECT o.id, o.slug, o.legal_name, o.brand_name, o.rut, o.sence_code, \
-                            m.role, o.plan, o.plan_status \
+                            m.role, o.plan, platform.access(o.id) AS plan_status \
                      FROM organizations o \
                      JOIN memberships m ON m.organization_id = o.id \
                      WHERE m.user_id = $1 \

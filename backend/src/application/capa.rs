@@ -140,6 +140,9 @@ impl CapaService {
         capa_id: Uuid,
         efficacy_result: String,
     ) -> PortResult<NonConformity> {
+        if !ctx.can_approve_quality() {
+            return Err(PortError::Forbidden);
+        }
         let current = self.ext.get_capa(ctx, capa_id).await?;
         validate_capa_transition(
             &current.status,

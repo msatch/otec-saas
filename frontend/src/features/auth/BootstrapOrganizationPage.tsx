@@ -1,16 +1,8 @@
+import { Invitations } from '@/app/Invitations';
 import { useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
-import {
-  Alert,
-  Box,
-  Button,
-  Chip,
-  Paper,
-  Stack,
-  TextField,
-  Typography,
-} from '@mui/material';
+import { Alert, Box, Button, Chip, Paper, Stack, TextField, Typography } from '@mui/material';
 import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
 import LogoutIcon from '@mui/icons-material/Logout';
 import { ApiError } from '@/api/client';
@@ -95,6 +87,7 @@ export function BootstrapOrganizationPage() {
     <Box maxWidth={560} mx="auto" mt={{ xs: 2, sm: 4 }}>
       <Paper variant="outlined" sx={{ p: { xs: 3, sm: 4 } }}>
         <Stack spacing={3} component="form" onSubmit={handleSubmit} noValidate>
+          <Invitations />
           <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
             <Chip
               icon={<BusinessOutlinedIcon />}

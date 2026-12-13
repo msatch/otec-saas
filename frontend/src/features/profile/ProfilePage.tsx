@@ -16,7 +16,7 @@ import {
   Typography,
 } from '@mui/material';
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined';
-import { ApiError } from '@/api/client';
+import { ApiError, apiData } from '@/api/client';
 import { api } from '@/api/endpoints';
 import { useAuth } from '@/app/AuthContext';
 import { useTenant } from '@/app/TenantContext';
@@ -32,7 +32,17 @@ function getErrorMessage(err: unknown): string {
 }
 
 export function ProfilePage() {
-  const { user, applySession } = useAuth();
+  const { user, applySession, logout } = useAuth();
+  const sessions = useMutation({
+    mutationFn: async ({ action, id }: { action: string; id?: string }) => {
+      const list = await apiData<Array<{ id: string; seen: string; current: boolean }>>(
+        '/auth/sessions',
+        { method: 'POST', body: { action, id } },
+      );
+      if (action === 'all') await logout();
+      return list;
+    },
+  });
   const { organizations } = useTenant();
 
   const [fullName, setFullName] = useState(user?.full_name ?? '');
@@ -101,6 +111,24 @@ export function ProfilePage() {
 
           <Divider />
 
+          <Typography variant="h6">Seguridad</Typography>
+          <Button onClick={() => sessions.mutate({ action: 'list' })}>Ver sesiones activas</Button>
+          {sessions.data?.map((x) => (
+            <Stack key={x.id} direction="row" alignItems="center" spacing={2}>
+              <Typography>{new Date(x.seen).toLocaleString('es-CL')}</Typography>
+              {x.current ? (
+                'Sesión actual'
+              ) : (
+                <Button onClick={() => sessions.mutate({ action: 'remove', id: x.id })}>
+                  Cerrar sesión
+                </Button>
+              )}
+            </Stack>
+          ))}
+          {sessions.isError && <Alert severity="error">No pudimos actualizar las sesiones.</Alert>}
+          <Button onClick={() => sessions.mutate({ action: 'all' })}>
+            Cerrar todas las sesiones
+          </Button>
           {savedNotice && <Alert severity="success">Perfil actualizado correctamente.</Alert>}
           {saveMutation.isError && (
             <Alert severity="error">{getErrorMessage(saveMutation.error)}</Alert>

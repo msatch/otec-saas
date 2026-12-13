@@ -188,6 +188,9 @@ impl SgcService {
         ctx: &TenantContext,
         doc_id: Uuid,
     ) -> PortResult<SgcDocument> {
+        if !ctx.can_approve_quality() {
+            return Err(PortError::Forbidden);
+        }
         let doc = self.repo.approve_document(ctx, doc_id).await?;
         self.audit
             .record(AuditEvent::new(
@@ -549,6 +552,11 @@ mod tests {
             )
             .await
             .unwrap();
+        assert!(matches!(
+            svc.approve_document(&ctx(org_id, Role::Consultant), v1.id)
+                .await,
+            Err(PortError::Forbidden)
+        ));
         let v1_approved = svc.approve_document(&user, v1.id).await.unwrap();
         assert_eq!(v1_approved.status, "approved");
 

@@ -38,6 +38,10 @@ async fn dispatch_lambda_event(
     router: axum::Router,
     state: Arc<AppState>,
 ) -> Result<Value, lambda_http::Error> {
+    if payload["task"] == "billing_reconcile" {
+        http::routes::mp::run(&state).await?;
+        return Ok(json!({"ok":true}));
+    }
     if payload.get("task").and_then(Value::as_str) == Some("daily_reminders") {
         let report = state.reminders.run_daily_reminders().await?;
         return Ok(serde_json::to_value(report)?);

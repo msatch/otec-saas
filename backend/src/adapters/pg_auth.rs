@@ -110,7 +110,7 @@ impl AuthRepository for PgAuthRepository {
 
     async fn list_user_organizations(&self, user_id: Uuid) -> PortResult<Vec<Organization>> {
         let rows = sqlx::query(
-            "SELECT id, slug, legal_name, brand_name, rut, sence_code, role, plan, plan_status \
+            "SELECT id, slug, legal_name, brand_name, rut, sence_code, role, plan, platform.access(id) AS plan_status \
              FROM app_list_user_organizations($1)",
         )
         .bind(user_id)

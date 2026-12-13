@@ -3,7 +3,9 @@ pub mod auth;
 pub mod billing;
 pub mod capa;
 pub mod consultant;
+pub mod control;
 pub mod courses;
+pub mod mp;
 pub mod relators;
 pub mod self_assessment;
 pub mod sgc;
@@ -117,6 +119,8 @@ pub fn router(state: Arc<AppState>) -> Router {
         .merge(capa::router())
         .merge(audit_room::router())
         .merge(billing::router())
+        .merge(mp::router())
+        .merge(control::router())
         .merge(consultant::router())
         .merge(self_assessment::router())
         .merge(team::router())

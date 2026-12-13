@@ -129,19 +129,29 @@ jobs:
           PGPASSWORD: ci_admin_password
         run: |
           set -euo pipefail
+          # The RDS migration owner cannot use PostgreSQL superuser privileges.
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+            CREATE ROLE otec_platform NOLOGIN NOBYPASSRLS;
+            CREATE ROLE otec_migrator NOLOGIN NOSUPERUSER NOBYPASSRLS;
+            GRANT CREATE ON DATABASE otec_aldia TO otec_migrator;
+            GRANT CREATE ON SCHEMA public TO otec_migrator;
+          SQL
           for f in backend/migrations/*.sql; do
             echo "Applying $f..."
-            psql -v ON_ERROR_STOP=1 -f "$f"
+            psql -v ON_ERROR_STOP=1 -1 -c 'SET LOCAL ROLE otec_migrator' -f "$f"
           done
 
           psql -v ON_ERROR_STOP=1 <<'SQL'
             CREATE ROLE otec_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD 'ci_app_password';
+            GRANT USAGE ON SCHEMA platform TO otec_app;
+            GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA platform TO otec_app;
             GRANT USAGE ON SCHEMA public TO otec_app;
             GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO otec_app;
             GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO otec_app;
             ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO otec_app;
             ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO otec_app;
           SQL
+          psql -v ON_ERROR_STOP=1 -f scripts/platform-test.sql
 
       - name: Verify RLS coverage and cross-tenant isolation under otec_app
         shell: bash

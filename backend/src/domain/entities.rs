@@ -832,6 +832,9 @@ pub struct SubscriptionRecord {
     pub billing_rut: Option<String>,
     pub billing_legal_name: Option<String>,
     pub billing_giro: Option<String>,
+    pub billing_address: Option<String>,
+    pub billing_municipality: Option<String>,
+    pub billing_city: Option<String>,
     pub billing_email: Option<String>,
     pub trial_starts_at: DateTime<Utc>,
     pub trial_ends_at: DateTime<Utc>,
@@ -883,6 +886,9 @@ pub struct BillingInvoiceDetails {
     pub billing_rut: Option<String>,
     pub billing_legal_name: Option<String>,
     pub billing_giro: Option<String>,
+    pub billing_address: Option<String>,
+    pub billing_municipality: Option<String>,
+    pub billing_city: Option<String>,
     pub billing_email: Option<String>,
 }
 
@@ -891,6 +897,9 @@ pub struct UpdateBillingInvoiceInput {
     pub billing_rut: String,
     pub billing_legal_name: String,
     pub billing_giro: Option<String>,
+    pub billing_address: String,
+    pub billing_municipality: String,
+    pub billing_city: String,
     pub billing_email: String,
 }
 

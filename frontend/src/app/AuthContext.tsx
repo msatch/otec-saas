@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiError, getTenant, setTenant } from '@/api/client';
+import { ApiError, withSessionLock, getTenant, setTenant } from '@/api/client';
 import { api } from '@/api/endpoints';
 import type { AuthenticatedUserProfile, AuthSessionResponse } from '@/domain/nch2728';
 import { disableGoogleAutoSelect } from '@/features/auth/useGoogleIdentityScript';
@@ -51,9 +51,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setManualSession(undefined);
         return res;
       } catch (err) {
-        if (err instanceof ApiError && err.status === 401 && typeof api.authRefresh === 'function') {
+        if (
+          err instanceof ApiError &&
+          err.status === 401 &&
+          typeof api.authRefresh === 'function'
+        ) {
           try {
-            const refreshed = await api.authRefresh();
+            const refreshed = await withSessionLock(() => api.authRefresh());
             setManualSession(undefined);
             return refreshed;
           } catch {
@@ -104,9 +108,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // 2. Revoke server-side refresh & access tokens and clear HttpOnly cookies.
     if (typeof api.authLogout === 'function') {
       try {
-        await api.authLogout();
+        await withSessionLock(() => api.authLogout());
       } catch {
-        // Proceed with local state cleanup even if network fails.
+        window.alert('No se pudo confirmar el cierre de sesión. Vuelve a intentarlo.');
+        return;
       }
     }
 

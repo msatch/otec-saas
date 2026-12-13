@@ -1,3 +1,4 @@
+import { Platform } from './Platform';
 import { Box, CircularProgress, Stack, Typography } from '@mui/material';
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { AuthProvider, useAuth } from '@/app/AuthContext';
@@ -73,6 +74,7 @@ export function AppRoutes() {
   return (
     <AuthProvider>
       <Routes>
+        <Route path="/admin" element={<Platform />} />
         <Route element={<ProtectedAppShell />}>
           <Route index element={<DashboardPage />} />
           <Route path="onboarding" element={<OnboardingPage />} />

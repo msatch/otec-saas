@@ -137,6 +137,15 @@ async fn resolve_verified_claims(
                 return Err(ApiError::Unauthorized);
             }
         }
+        if !sqlx::query_scalar::<_, bool>("select platform.valid_session($1,$2)")
+            .bind(claims.user_id)
+            .bind(&claims.jti)
+            .fetch_one(&state.pool)
+            .await
+            .map_err(|_| ApiError::Unavailable)?
+        {
+            return Err(ApiError::Unauthorized);
+        }
         return Ok(Some(claims));
     }
 
@@ -154,6 +163,15 @@ async fn resolve_verified_claims(
             if state.auth.is_jti_revoked(jti).await? {
                 return Err(ApiError::Unauthorized);
             }
+        }
+        if !sqlx::query_scalar::<_, bool>("select platform.valid_session($1,$2)")
+            .bind(claims.user_id)
+            .bind(&claims.jti)
+            .fetch_one(&state.pool)
+            .await
+            .map_err(|_| ApiError::Unavailable)?
+        {
+            return Err(ApiError::Unauthorized);
         }
         return Ok(Some(claims));
     }
@@ -242,12 +260,26 @@ impl FromRequestParts<Arc<AppState>> for Tenant {
         state: &Arc<AppState>,
     ) -> Result<Self, Self::Rejection> {
         if let Some(claims) = resolve_verified_claims(state, parts).await? {
-            let target_org_id = parse_requested_org_id(parts)?
-                .or(claims.organization_id)
-                .ok_or(ApiError::Unauthorized)?;
-            return resolve_switched_tenant(state, claims.user_id, target_org_id)
-                .await
-                .map(Tenant);
+            let org = parse_requested_org_id(parts)?.ok_or(ApiError::Forbidden)?;
+            let ctx = resolve_switched_tenant(state, claims.user_id, org).await?;
+            let (allowed, status) = sqlx::query_as::<_, (bool, String)>(
+                "select platform.available($1),platform.access($1)",
+            )
+            .bind(org)
+            .fetch_one(&state.pool)
+            .await
+            .map_err(|_| ApiError::Unavailable)?;
+            if !allowed {
+                return Err(ApiError::Forbidden);
+            }
+            let path = parts.uri.path();
+            if parts.method != axum::http::Method::GET
+                && !path.starts_with("/api/v1/billing/")
+                && matches!(status.as_str(), "expired" | "pending_payment")
+            {
+                return Err(ApiError::TrialExpired("Suscripción inactiva".into()));
+            }
+            return Ok(Tenant(ctx));
         }
         if state.config.dev_auth {
             return dev_context(parts, state).await.map(Tenant);
@@ -271,6 +303,8 @@ mod tests {
             db_name: "otec_aldia".to_owned(),
             db_username: "otec_app".to_owned(),
             db_password: "pw".to_owned(),
+            bsale: String::new(),
+            platform_password: String::new(),
             dynamodb_table_name: "tbl".to_owned(),
             evidence_bucket: "bkt".to_owned(),
             jwt_issuer: "iss".to_owned(),

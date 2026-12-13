@@ -36,7 +36,7 @@ impl ConsultantRepository for PgConsultantRepository {
 
         let rows = sqlx::query(
             "SELECT o.id AS organization_id, o.slug, o.legal_name, o.brand_name, o.rut, \
-                    o.plan, o.plan_status, o.certifying_body, o.next_audit_date \
+                    o.plan, platform.access(o.id) AS plan_status, o.certifying_body, o.next_audit_date \
              FROM organizations o \
              JOIN memberships m ON m.organization_id = o.id \
              WHERE m.user_id = $1 AND m.role = 'consultant' \

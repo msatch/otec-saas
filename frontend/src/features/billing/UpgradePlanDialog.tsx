@@ -81,7 +81,7 @@ export function UpgradePlanDialog({
 }: UpgradePlanDialogProps) {
   const queryClient = useQueryClient();
   const [selectedPlan, setSelectedPlan] = useState<'base' | 'pro'>(initialPlan);
-  const [provider, setProvider] = useState<BillingProvider>('flow');
+  const [provider, setProvider] = useState<BillingProvider>('mercado_pago');
   const [checkoutResult, setCheckoutResult] = useState<CreateCheckoutResult | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -108,8 +108,8 @@ export function UpgradePlanDialog({
     mutationFn: () => {
       const returnUrl =
         typeof window !== 'undefined'
-          ? `${window.location.origin}/suscripcion?checkout=success`
-          : '/suscripcion?checkout=success';
+          ? `${window.location.origin}/suscripcion?checkout=pending`
+          : '/suscripcion?checkout=pending';
       return api.createBillingCheckout({
         plan: selectedPlan,
         provider,
@@ -156,7 +156,7 @@ export function UpgradePlanDialog({
               <Alert severity="success" icon={<CheckCircleOutlineIcon />}>
                 Sesión de pago generada correctamente. Completa el pago en{' '}
                 <strong>{checkoutResult.provider === 'flow' ? 'Flow.cl' : 'Mercado Pago'}</strong>{' '}
-                para activar tu plan inmediatamente.
+                para activar tu plan una vez confirmado el cobro.
               </Alert>
               <Box
                 sx={{
@@ -249,9 +249,7 @@ export function UpgradePlanDialog({
                                 >
                                   <Stack direction="row" spacing={1} alignItems="center">
                                     <Typography variant="subtitle2">{item.name}</Typography>
-                                    {isCurrent && (
-                                      <Chip size="small" label="Actual" color="info" />
-                                    )}
+                                    {isCurrent && <Chip size="small" label="Actual" color="info" />}
                                   </Stack>
                                   <Typography
                                     variant="subtitle2"
@@ -296,11 +294,6 @@ export function UpgradePlanDialog({
                   onChange={(e) => setProvider(e.target.value as BillingProvider)}
                 >
                   <FormControlLabel
-                    value="flow"
-                    control={<Radio size="small" />}
-                    label="Flow.cl (Webpay, Mach, Khipu)"
-                  />
-                  <FormControlLabel
                     value="mercado_pago"
                     control={<Radio size="small" />}
                     label="Mercado Pago Suscripciones"
@@ -321,9 +314,7 @@ export function UpgradePlanDialog({
             disabled={!canManageBilling || checkoutMutation.isPending}
             onClick={() => checkoutMutation.mutate()}
           >
-            {checkoutMutation.isPending
-              ? 'Generando sesión…'
-              : `Continuar con ${providerLabel}`}
+            {checkoutMutation.isPending ? 'Generando sesión…' : `Continuar con ${providerLabel}`}
           </Button>
         )}
       </DialogActions>

@@ -76,7 +76,7 @@ impl TeamRepository for PgTeamRepository {
         let row = sqlx::query(
             "SELECT id, organization_id, user_id, email, full_name, avatar_url, \
                     role, is_pending, created_at \
-             FROM app_invite_org_member($1, $2, $3, $4)",
+             FROM platform.invite($1, $2, $3, $4)",
         )
         .bind(ctx.organization_id)
         .bind(ctx.user_id)

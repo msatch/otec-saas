@@ -34,6 +34,8 @@ use crate::application::{AuditTrailService, EvidenceService, HealthService, Orga
 use crate::config::AppConfig;
 
 pub struct AppState {
+    pub pool: sqlx::PgPool,
+    pub control: Option<sqlx::PgPool>,
     pub config: AppConfig,
     pub health: HealthService,
     pub auth: Arc<AuthService>,
@@ -63,6 +65,12 @@ pub async fn build_state(config: AppConfig) -> Arc<AppState> {
         aws_sdk_s3::Client::new(&aws),
         config.evidence_bucket.clone(),
     ));
+    let control = (!config.platform_password.is_empty()).then(|| {
+        let mut cfg = config.clone();
+        cfg.db_username = "otec_platform".into();
+        cfg.db_password = config.platform_password.clone();
+        connect_lazy(&cfg)
+    });
     let pool = connect_lazy(&config);
     let pg = Arc::new(PgRepository::new(pool.clone()));
     let pg_sgc = Arc::new(PgSgcRepository::new(pool.clone()));
@@ -158,6 +166,8 @@ pub async fn build_state(config: AppConfig) -> Arc<AppState> {
     ));
 
     Arc::new(AppState {
+        pool: pool.clone(),
+        control,
         health: HealthService::new(pool, config.environment.clone()),
         auth,
         evidence: EvidenceService::new(s3),
