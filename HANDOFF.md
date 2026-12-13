@@ -1,6 +1,6 @@
 # HANDOFF.md — OTEC Al Día (NCh 2728:2015 SaaS)
 
-> **Last updated:** 2026-12-12  
+> **Last updated:** 2026-12-13
 > **Repository:** `https://github.com/msatch/otec-saas` (branch `main`, protected branch with required PRs)
 
 ---
@@ -9,13 +9,13 @@
 
 - **Phases 0–6 + V1 P0/P1 Hardening:** Implemented and merged on `main`.
 - **CI (`CI` workflow, five checks and a required gate):**
-  - `backend-rust`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (**70/70 passed**).
-  - `postgres-rls-check`: Live PostgreSQL 16 applies `0001`–`0004`, provisions `otec_app` (`NOSUPERUSER`, `NOBYPASSRLS`), verifies `ENABLE`/`FORCE ROW LEVEL SECURITY` + `pg_policies` on all tenant tables, and asserts unset-context, cross-tenant `INSERT` rejection, and consultant scoping under `otec_app`.
-  - `frontend-mui`: `npm run typecheck`, `npm run lint`, `npm test` (**13 files, 27/27 passed**), `npm run build`.
-  - `infra-cdk`: `npm run typecheck`, `npm test` (**10/10 passed**), `cdk synth -c stage=prod`.
-  - `sql-migrations-check`: Sequential numbering & non-empty SQL verified (`0001`–`0004`).
+  - `backend-rust`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`.
+  - `postgres-rls-check`: Live PostgreSQL 16 applies `0001`–`0006`, provisions `otec_app` (`NOSUPERUSER`, `NOBYPASSRLS`), verifies `ENABLE`/`FORCE ROW LEVEL SECURITY` + `pg_policies` on all tenant tables, and asserts unset-context, cross-tenant `INSERT` rejection, and consultant scoping under `otec_app`.
+  - `frontend-mui`: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`.
+  - `infra-cdk`: `npm run typecheck`, `npm test`, `cdk synth -c stage=prod`.
+  - `sql-migrations-check`: Sequential numbering & non-empty SQL verified (`0001`–`0006`).
   - `CI gate` requires all five jobs to succeed and runs the gate regression tests.
-- **Production Stack (`otec-aldia-prod`, `us-west-2`):** Deployed via `.github/workflows/deploy.yml` (ARM64 Rust Lambdalith + RDS PostgreSQL 16 with migrations `0001`–`0004` + `otec_app` `NOBYPASSRLS` + DynamoDB + S3/CloudFront + EventBridge Scheduler + frontend SPA smoke test).
+- **Production Stack (`otec-aldia-prod`, `us-west-2`):** Deployed via `.github/workflows/deploy.yml` (ARM64 Rust Lambdalith + RDS PostgreSQL 16 with migrations `0001`–`0006` + `otec_app` `NOBYPASSRLS` + DynamoDB + S3/CloudFront + EventBridge Scheduler + frontend SPA smoke test).
 
 ---
 
