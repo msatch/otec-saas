@@ -240,3 +240,23 @@ jobs:
             END $$;
           SQL
           echo "OK: PostgreSQL 16 migrations & otec_app NOBYPASSRLS isolation verified"
+
+  gate:
+    name: CI gate
+    needs: [backend-rust, infra-cdk, frontend-mui, sql-migrations-check, postgres-rls-check]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test gate rules
+        run: node --test .github/scripts/ci-gate.test.mjs
+      - name: Require all five checks to pass
+        env:
+          JOBS: ${{ toJSON(needs) }}
+        run: |
+          node --input-type=module <<'JS'
+          import { checkResults } from './.github/scripts/ci-gate.mjs';
+          checkResults(JSON.parse(process.env.JOBS));
+          JS

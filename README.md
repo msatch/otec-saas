@@ -9,6 +9,7 @@ AWS CDK (TypeScript) · Rust Lambdalith (Axum, ARM64) · RDS PostgreSQL 16 (RLS)
 - `backend/` Rust Lambda (hexagonal: `domain/ ports/ application/ adapters/ http/`) · `frontend/` React + MUI SPA · `infra/` AWS CDK (`OtecStack`) · `specs/` SDD module contracts (`00`–`06`) · `scripts/` AWS/SSM/migration helpers · `.github/` CI/CD workflows · `docs/` architecture.
 
 ## Project Docs
+- [Test-driven development and merge requirements](docs/TDD.md)
 - **[HANDOFF.md](HANDOFF.md)** — Current session status, deployed stack summary, completed work, and immediate next steps.
 - **[FOUNDATION.md](FOUNDATION.md)** — Product vision, personas, core functionalities, V1 scope, UF pricing, GTM.
 - **[TECHNICAL_ROADMAP.md](TECHNICAL_ROADMAP.md)** — Stack and 6-phase build plan.

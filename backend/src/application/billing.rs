@@ -16,8 +16,8 @@ use crate::domain::billing::{
 };
 use crate::domain::entities::{
     BillingInvoiceDetails, CheckoutSession, CreateCheckoutInput, FlowWebhookPayload,
-    MercadoPagoWebhookPayload, RecordBillingMutation, SubscriptionCapabilities, SubscriptionOverview,
-    SubscriptionUsage, UpdateBillingInvoiceInput, WebhookAck,
+    MercadoPagoWebhookPayload, RecordBillingMutation, SubscriptionCapabilities,
+    SubscriptionOverview, SubscriptionUsage, UpdateBillingInvoiceInput, WebhookAck,
 };
 use crate::domain::rut::Rut;
 use crate::domain::tenant::TenantContext;
