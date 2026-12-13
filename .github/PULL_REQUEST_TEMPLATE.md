@@ -1,6 +1,12 @@
 ## Resumen
 <!-- Qué cambia y por qué -->
 
+## Evidencia de pruebas
+<!-- Ver docs/TDD.md. Para una refactorización, indica las pruebas existentes. Para cambios de formato o documentación, describe la verificación. -->
+- Comportamiento y nombre de la prueba
+- Falla observada antes del cambio
+- Comandos ejecutados y resultados después del cambio
+
 ## Checklist
 - [ ] Alcance dentro de V1 (5 módulos de `FOUNDATION.md`; sin SIRA/SIGECA, Moodle, SII ni OTIC billing)
 - [ ] Cada registro nuevo mapeado a su cláusula NCh 2728:2015 (4–10)

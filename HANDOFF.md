@@ -1,19 +1,20 @@
 # HANDOFF.md — OTEC Al Día (NCh 2728:2015 SaaS)
 
 > **Last updated:** 2026-12-12  
-> **Repository:** `https://github.com/msatch/otec-saas` (branch `main`, direct-to-`main` workflow)
+> **Repository:** `https://github.com/msatch/otec-saas` (branch `main`, protected branch with required PRs)
 
 ---
 
 ## 1. Current Status
 
 - **Phases 0–6 + V1 P0/P1 Hardening:** Implemented and merged on `main`.
-- **CI (`CI` workflow, 5/5 jobs green):**
+- **CI (`CI` workflow, five checks and a required gate):**
   - `backend-rust`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (**70/70 passed**).
   - `postgres-rls-check`: Live PostgreSQL 16 applies `0001`–`0004`, provisions `otec_app` (`NOSUPERUSER`, `NOBYPASSRLS`), verifies `ENABLE`/`FORCE ROW LEVEL SECURITY` + `pg_policies` on all tenant tables, and asserts unset-context, cross-tenant `INSERT` rejection, and consultant scoping under `otec_app`.
   - `frontend-mui`: `npm run typecheck`, `npm run lint`, `npm test` (**13 files, 27/27 passed**), `npm run build`.
   - `infra-cdk`: `npm run typecheck`, `npm test` (**10/10 passed**), `cdk synth -c stage=prod`.
   - `sql-migrations-check`: Sequential numbering & non-empty SQL verified (`0001`–`0004`).
+  - `CI gate` requires all five jobs to succeed and runs the gate regression tests.
 - **Production Stack (`otec-aldia-prod`, `us-west-2`):** Deployed via `.github/workflows/deploy.yml` (ARM64 Rust Lambdalith + RDS PostgreSQL 16 with migrations `0001`–`0004` + `otec_app` `NOBYPASSRLS` + DynamoDB + S3/CloudFront + EventBridge Scheduler + frontend SPA smoke test).
 
 ---
@@ -75,6 +76,6 @@
 
 ## 4. Environment & Workflow Guardrails
 
-- **Direct-to-`main` Git workflow (`AGENTS.md`):** Always commit and push directly to `main` in this repository; do not open feature or PR branches unless explicitly requested.
-- **Local WSL environment:** Node v20.20 is available (`frontend/` & `infra/` checks run locally), while local `cargo`/`rustc` and Docker Desktop WSL integration are not enabled in this WSL distro—rely on GitHub Actions `backend-rust` and `postgres-rls-check` for Rust compile/fmt/clippy/test and live Postgres 16 RLS checks.
+- Follow [the TDD workflow](docs/TDD.md) and open a PR against protected `main`. All five checks must pass before merge.
+- Use GitHub Actions for the live PostgreSQL 16 isolation check when a disposable local database is unavailable.
 - **Zero secrets in git:** Never commit `.env` or live SSM credentials.

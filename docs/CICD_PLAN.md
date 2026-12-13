@@ -11,6 +11,12 @@ Owners: workflows in `.github/workflows/`. This document reflects the active pip
 
 Concurrency group on `prod`; no overlapping deploys.
 
+### Required checks on main
+
+All contributors, including administrators, use up-to-date PRs with resolved review conversations. The solo maintainer can merge without another approval. Force pushes and branch deletion are disabled.
+
+GitHub requires the Actions check `CI gate`. It runs even after a dependency fails and rejects missing, skipped, cancelled or failed results. When adding a mandatory suite, update the workflow dependencies, the required jobs in `.github/scripts/ci-gate.mjs` and its tests together. See [the test-first workflow](TDD.md).
+
 ## 2. AWS OIDC (no static keys)
 
 Workflows use `permissions: id-token: write, contents: read` and `aws-actions/configure-aws-credentials` with `role-to-assume`. Role: `otec-aldia-prod-github-deploy`; trust policy conditions:
