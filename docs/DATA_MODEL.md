@@ -16,7 +16,7 @@ Three stores: **PostgreSQL 16** (relational system of record), **DynamoDB** (app
 
 > Canonical NCh 2728:2015 clause metadata (`CLAUSES`, Clauses 4–10) is served directly from `backend/src/domain/nch2728.rs` (`GET /api/v1/nch2728/clauses`).
 
-## 2. PostgreSQL Schema (Migrations `0001`–`0004`)
+## 2. PostgreSQL Schema (Migrations `0001`–`0006`)
 
 Conventions: `uuid` PKs (`gen_random_uuid()`), `timestamptz` UTC, `organization_id uuid NOT NULL` on every tenant table, forward-only SQL migrations in `backend/migrations/` applied via `scripts/migrate.mjs`:
 
@@ -27,6 +27,8 @@ Conventions: `uuid` PKs (`gen_random_uuid()`), `timestamptz` UTC, `organization_
    - `organizations` billing/trial columns: `plan_status` (`trialing` \| `active` \| `past_due` \| `canceled` \| `expired`), `trial_starts_at`, `trial_ends_at` (+14 days), `billing_provider` (`flow` \| `mercado_pago`), `provider_customer_id`, `provider_subscription_id`, `current_period_start`, `current_period_end`, and `plan CHECK (plan IN ('trial', 'base', 'pro'))`.
    - New RLS-protected tenant table `billing_events`: webhook & subscription ledger with `UNIQUE (provider, external_event_id)` for idempotency (`provider`, `external_event_id`, `event_type`, `plan`, `amount_uf`, `amount_clp`, `status`, `payload_json`, `received_at`).
    - New global (non-tenant) public acquisition table `self_assessment_leads`: stores public `/autodiagnostico` 15-question submissions (`otec_name`, `rut`, `contact_name`, `email`, `phone`, `modalities`, `answers_json`, `total_score`, `traffic_light`, `clause_scores_json`, `gaps_json`, `report_token_hash UNIQUE`, `idempotency_key UNIQUE`, `created_at`). Intentionally global because prospective OTECs are not yet onboarded; never exposed via tenant endpoints.
+5. `0005_google_oauth_users.sql` — Google OAuth 2.0 / OIDC personal identities (`users` with RLS), pending email invite auto-linking (`app_authenticate_google_user`), and trial OTEC bootstrap (`app_bootstrap_organization_for_user`).
+6. `0006_profiles_team_and_billing_guardrails.sql` — Personal profiles (`phone`, `onboarding_intent`, `notification_prefs`, `app_update_user_profile`), multi-OTEC anti-trial-hopping (`created_by_user_id`, `pending_payment` status on 2nd+ OTEC), per-RUT SII billing metadata (`billing_rut`, `billing_legal_name`, `billing_giro`, `billing_email`), immediate/pending team invites (`app_invite_org_member`), and atomic ownership transfer (`app_transfer_organization_ownership`).
 
 ## 3. Row Level Security & Database Roles
 

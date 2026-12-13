@@ -676,4 +676,26 @@ mod tests {
             "preapproval_777"
         ));
     }
+
+    #[test]
+    fn pending_payment_blocks_additional_otec_until_activated() {
+        let now = Utc::now();
+        let future = now + chrono::Duration::days(10);
+        assert!(is_subscription_blocked("base", "pending_payment", future, now));
+        let err = enforce_plan_limit(
+            PlanAction::CreateCourseRun,
+            "base",
+            "pending_payment",
+            future,
+            0,
+            now,
+        )
+        .unwrap_err();
+        match err {
+            PlanGateError::TrialExpired(msg) => {
+                assert!(msg.contains("ya utilizó su prueba gratuita"));
+            }
+            other => panic!("expected TrialExpired, got {other:?}"),
+        }
+    }
 }

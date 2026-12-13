@@ -42,6 +42,17 @@
 - **1-Click Annual Audit ZIP Export (`GET /api/v1/audit/export?year=YYYY`):** Pro-gated pure-Rust PKZIP builder (`domain/zip.rs`, STORE + IEEE 802.3 CRC-32) structured by NCh 2728 Clauses 4–10 + embedded `%PDF-1.4` executive readiness summary (`render_audit_export_summary_pdf`) + Clause 9 `audit_events`.
 - **EventBridge Daily Reminders (`{"task":"daily_reminders"}`):** `ReminderService` + `PgReminderRepository` scanning relator/supplier expiries, 30–60d CAPA efficacy checks, overdue CAPAs, and ≤30d audit countdown (daily idempotency + Clause 9 `audit_events`), dispatched alongside API Gateway HTTP events in `backend/src/main.rs` (with automatic `isBase64Encoded` for PDF/ZIP).
 
+### Personal Profiles, Multi-OTEC Hub, Team Management & Per-RUT Billing Guardrails (`0006`)
+- **Database Migration (`backend/migrations/0006_profiles_team_and_billing_guardrails.sql`):**
+  - Added personal profile fields (`phone`, `onboarding_intent`, `notification_prefs`, `app_update_user_profile`) on `users`.
+  - Added `created_by_user_id`, SII *Factura Electrónica* metadata (`billing_rut`, `billing_legal_name`, `billing_giro`, `billing_email`), and `pending_payment` status on `organizations` (enforcing max 1 free trial per user; 2nd+ OTEC starts in `pending_payment`).
+  - Added `app_invite_org_member` (immediate link for registered users or pending invite) and atomic `app_transfer_organization_ownership`.
+- **Backend APIs & Tests (`backend/`):**
+  - Added `GET`/`PATCH /api/v1/profile`, `GET /api/v1/team`, `POST /api/v1/team/invite`, `PATCH`/`DELETE /api/v1/team/{membership_id}`, `POST /api/v1/team/transfer-ownership`, and `PATCH /api/v1/billing/invoice-details`.
+  - Enforced internal seat caps (`Base: 2`, `Pro: 8`) while keeping `consultant` seats unlimited and free; added unit tests in `application/team.rs` and `domain/billing.rs`.
+- **Frontend Hub, Profile, Team & Billing UI (`frontend/`):**
+  - Added `/mis-otecs` (`MyOtecsHubPage`), `/perfil` (`ProfilePage`), `/equipo` (`TeamPage`), consultant-first onboarding path on `/crear-otec`, and per-RUT SII billing metadata form on `/suscripcion`, plus Vitest coverage (`ProfileAndTeam.test.tsx`).
+
 ### Infra, Scripts, CI/CD & Local Dev
 - Added EventBridge Scheduler (`otec-aldia-prod-daily-reminders`, `cron(0 8 * * ? *)`, `America/Santiago`), `DailyRemindersRole` + `NameTagAspect`, CORS `idempotency-key`, Phase 6 SSM parameters, and `otec_app` vs `otec_admin` role separation.
 - Fixed `scripts/migrate.mjs` for AWS RDS idempotency (`ALTER ROLE` omits superuser-only flags while post-check strictly verifies `rolsuper = false && rolbypassrls = false`; grants `EXECUTE` on functions in `public` to `otec_app`).
