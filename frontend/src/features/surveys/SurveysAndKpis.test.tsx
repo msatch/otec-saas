@@ -103,6 +103,8 @@ describe('Module 4 — KPIs, Public Survey & Complaints', () => {
     );
 
     expect(await screen.findByText(/Liderazgo Efectivo/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Tu RUT .*opcional/i)).toBeVisible();
+    expect(screen.getByText(/si tienes un diploma disponible/i)).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: /Enviar Encuesta/i }));
 
     expect(await screen.findByText(/OTEC-2026-ABC123/)).toBeInTheDocument();

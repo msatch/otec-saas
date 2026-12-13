@@ -1,5 +1,5 @@
 import { missingEvidence } from '@/features/courses/evidence';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
@@ -7,6 +7,10 @@ import {
   Box,
   Button,
   Chip,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
   Divider,
   Paper,
   Stack,
@@ -43,6 +47,12 @@ import { monoSx, tabularSx, tokens } from '@/theme/tokens';
 export function AuditRoomPage() {
   const { shareToken = '' } = useParams<{ shareToken: string }>();
 
+  return <RoomSession key={shareToken} shareToken={shareToken} />;
+}
+
+function RoomSession({ shareToken }: { shareToken: string }) {
+  const [selectedRun, setSelectedRun] = useState<string | null>(null);
+  const [expired, setExpired] = useState(false);
   const [pin, setPin] = useState('');
   const [bundle, setBundle] = useState<AuditRoomBundle | null>(null);
   const [pinError, setPinError] = useState<string | null>(null);
@@ -53,11 +63,16 @@ export function AuditRoomPage() {
     queryFn: () => api.publicGetAuditRoom(shareToken),
     enabled: Boolean(shareToken),
     retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: 'always',
+    refetchInterval: (query) =>
+      bundle && !expired && query.state.status !== 'error' ? 60_000 : false,
   });
 
   const unlockMutation = useMutation({
     mutationFn: () => api.publicUnlockAuditRoom(shareToken, { pin: pin.trim() }),
     onSuccess: (data) => {
+      setPin('');
       setBundle(data);
       setPinError(null);
     },
@@ -80,6 +95,29 @@ export function AuditRoomPage() {
 
   const info = infoQuery.data;
 
+  const revoked = infoQuery.error instanceof ApiError && infoQuery.error.status === 410;
+  const expiresAt = Date.parse(info?.expires_at ?? '');
+  useEffect(() => {
+    if (revoked) {
+      setBundle(null);
+      setExpired(true);
+      return;
+    }
+    if (!info) return;
+    let timer: number;
+    function checkExpiry() {
+      const remaining = expiresAt - Date.now();
+      if (!(remaining > 0)) {
+        setExpired(true);
+        setBundle(null);
+      } else {
+        timer = window.setTimeout(checkExpiry, Math.min(remaining, 2147483647));
+      }
+    }
+    checkExpiry();
+    return () => window.clearTimeout(timer);
+  }, [info, expiresAt, revoked]);
+
   const handleUnlock = (e: React.FormEvent) => {
     e.preventDefault();
     if (!/^\d{6}$/.test(pin)) {
@@ -98,7 +136,7 @@ export function AuditRoomPage() {
     );
   }
 
-  if (infoQuery.isError || !info) {
+  if (infoQuery.isError || !info || expired || !(expiresAt > Date.now())) {
     return (
       <Box maxWidth={520} mx="auto" sx={{ py: 3 }}>
         <Alert severity="error">
@@ -115,7 +153,12 @@ export function AuditRoomPage() {
           <Box component="form" onSubmit={handleUnlock}>
             <Stack spacing={2.5}>
               <Box>
-                <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1}>
+                <Stack
+                  direction="row"
+                  justifyContent="space-between"
+                  alignItems="flex-start"
+                  spacing={1}
+                >
                   <Typography variant="h5" component="h1">
                     {info.otec_legal_name}
                   </Typography>
@@ -306,9 +349,7 @@ export function AuditRoomPage() {
 
           <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
             <Box sx={{ px: 2.5, py: 2 }}>
-              <Typography variant="h6">
-                Proveedores Críticos ({bundle.suppliers.length})
-              </Typography>
+              <Typography variant="h6">Proveedores Críticos ({bundle.suppliers.length})</Typography>
             </Box>
             <Divider />
             <TableContainer>
@@ -335,11 +376,7 @@ export function AuditRoomPage() {
                           <TableCell sx={monoSx}>{s.rut}</TableCell>
                           <TableCell>{s.critical ? 'Sí' : 'No'}</TableCell>
                           <TableCell>
-                            {ren ? (
-                              <Chip size="small" label={ren.label} color={ren.color} />
-                            ) : (
-                              '—'
-                            )}
+                            {ren ? <Chip size="small" label={ren.label} color={ren.color} /> : '—'}
                           </TableCell>
                         </TableRow>
                       );
@@ -352,6 +389,10 @@ export function AuditRoomPage() {
         </Stack>
       )}
 
+      <CourseEvidenceDialog
+        detail={bundle.course_runs.find((item) => item.course_run.id === selectedRun)}
+        close={() => setSelectedRun(null)}
+      />
       {/* Tab 2: Clause 8 Course Runs */}
       {tab === 2 && (
         <TableContainer component={Paper} variant="outlined">
@@ -378,6 +419,11 @@ export function AuditRoomPage() {
                     <TableRow key={run.id} hover>
                       <TableCell sx={{ fontWeight: 500 }}>
                         {course.name}
+                        {run.client_company && (
+                          <Typography variant="caption" display="block">
+                            {run.client_company}
+                          </Typography>
+                        )}
                       </TableCell>
                       <TableCell sx={tabularSx}>
                         {run.starts_on}
@@ -388,8 +434,19 @@ export function AuditRoomPage() {
                         <Chip size="small" label={st.label} color={st.color} />
                       </TableCell>
                       <TableCell sx={tabularSx}>
-                        <Typography variant="body2">{checklist.completed_count}/{checklist.total_count}</Typography>
-                        <Typography variant="caption">{missingEvidence(checklist)}</Typography>
+                        <Typography variant="body2">
+                          {checklist.completed_count}/{checklist.total_count}
+                        </Typography>
+                        <Typography variant="caption" display="block">
+                          {missingEvidence(checklist)}
+                        </Typography>
+                        <Button
+                          size="small"
+                          aria-label={'Revisar respaldos de ' + course.name + ' · ' + run.starts_on}
+                          onClick={() => setSelectedRun(run.id)}
+                        >
+                          Revisar respaldos
+                        </Button>
                       </TableCell>
                     </TableRow>
                   );
@@ -620,5 +677,78 @@ export function AuditRoomPage() {
         </Paper>
       )}
     </Stack>
+  );
+}
+
+function CourseEvidenceDialog({
+  detail,
+  close,
+}: {
+  detail?: AuditRoomBundle['course_runs'][number];
+  close: () => void;
+}) {
+  if (!detail) return null;
+  const { course_run: run, course, checklist: c, relator } = detail;
+  const checks: [boolean, string][] = [
+    [c.syllabus_linked, 'Diseño instruccional vinculado'],
+    [
+      c.relator_habilitado,
+      relator ? 'Relator habilitado: ' + relator.full_name : 'Relator habilitado',
+    ],
+    [c.attendance_attached, 'Respaldo de asistencia adjunto'],
+    [
+      c.grades_recorded,
+      run.grades_key
+        ? 'Planilla de notas adjunta'
+        : c.grades_recorded
+          ? 'Notas registradas en la nómina'
+          : 'Registro de notas',
+    ],
+    [c.surveys_collected, 'Respuestas de participantes: ' + detail.survey_response_count],
+    [c.diplomas_issued, 'Diploma de participante aprobado'],
+  ];
+  return (
+    <Dialog open onClose={close} fullWidth maxWidth="sm" aria-labelledby="folder-review">
+      <DialogTitle id="folder-review">
+        {course.name} · {run.starts_on}
+      </DialogTitle>
+      <DialogContent>
+        <Stack spacing={2}>
+          <Typography>
+            Carpeta del Curso · Cláusula 8{run.client_company ? ' · ' + run.client_company : ''}
+          </Typography>
+          {checks.map(([ok, label]) => (
+            <Stack
+              key={label}
+              direction="row"
+              alignItems="center"
+              justifyContent="space-between"
+              gap={2}
+            >
+              <Typography variant="body2">{label}</Typography>
+              <Chip
+                size="small"
+                color={ok ? 'success' : 'warning'}
+                label={ok ? 'Registrado' : 'Pendiente'}
+              />
+            </Stack>
+          ))}
+          <Divider />
+          <Typography variant="body2">
+            Participantes: {detail.participant_count} · Aprobados: {detail.passed_count}
+          </Typography>
+          <Typography variant="body2">
+            Diplomas emitidos: {detail.diploma_count ?? 'Sin información'}
+          </Typography>
+          <Typography variant="caption">
+            Este resumen muestra los registros disponibles al ingresar a la sala. No incluye los
+            archivos ni la nómina individual.
+          </Typography>
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={close}>Volver a las carpetas</Button>
+      </DialogActions>
+    </Dialog>
   );
 }

@@ -185,7 +185,9 @@ pub fn render_self_assessment_pdf(data: &SelfAssessmentPdfData<'_>) -> Vec<u8> {
         "F1",
         10,
         "0.80 0.85 0.92",
-        &format!("¿Tu OTEC pasa la auditoría de seguimiento hoy?  |  Emitido: {date_str}"),
+        &format!(
+            "Basado en tus respuestas. Este informe no certifica cumplimiento.  |  {date_str}"
+        ),
     );
 
     pb.y = 735;
@@ -252,7 +254,7 @@ pub fn render_self_assessment_pdf(data: &SelfAssessmentPdfData<'_>) -> Vec<u8> {
     pb.draw_rect(48, pb.y - 14, 499, 18, "0.91 0.94 0.97");
     pb.draw_text(54, pb.y - 10, "F2", 9, "0.06 0.09 0.16", "Cláusula");
     pb.draw_text(355, pb.y - 10, "F2", 9, "0.06 0.09 0.16", "Puntaje");
-    pb.draw_text(425, pb.y - 10, "F2", 9, "0.06 0.09 0.16", "Cumplimiento");
+    pb.draw_text(425, pb.y - 10, "F2", 9, "0.06 0.09 0.16", "Declarado");
     pb.draw_text(500, pb.y - 10, "F2", 9, "0.06 0.09 0.16", "Estado");
     pb.y -= 24;
 
@@ -360,7 +362,7 @@ pub fn render_self_assessment_pdf(data: &SelfAssessmentPdfData<'_>) -> Vec<u8> {
         "F2",
         10,
         "0.969 0.957 0.925",
-        "Cierra estas brechas hoy con Folio OTEC - Prueba Gratis 14 días (hasta 2 cursos completos)",
+        "Folio OTEC - Prueba Gratis 14 días (hasta 2 cursos completos)",
     );
     pb.draw_text(
         62,
@@ -368,7 +370,7 @@ pub fn render_self_assessment_pdf(data: &SelfAssessmentPdfData<'_>) -> Vec<u8> {
         "F1",
         9,
         "0.80 0.85 0.92",
-        "Carpetas de Curso Cl. 8, Encuestas QR, Diplomas automáticos y Sala de Auditoría NCh 2728:2015.",
+        "Encuentra qué falta en cada Carpeta del Curso y revisa los respaldos antes de tu Auditoría de Seguimiento.",
     );
 
     let page_streams = pb.finish();
@@ -685,6 +687,8 @@ mod tests {
 
         let text = String::from_utf8_lossy(&pdf_a);
         assert!(text.contains("76.123.456-K"));
+        assert!(text.contains("Basado en tus respuestas"));
+        assert!(text.contains("no certifica"));
         assert!(text.contains("Puntaje Global: 0 / 100"));
         assert!(text.contains(r"Brechas Prioritarias Detectadas \(15\)"));
         assert!(text.contains("Prueba Gratis 14"));

@@ -68,6 +68,7 @@ function CourseFolder({ runId }: { runId: string }) {
   const back = '/cursos' + useLocation().search;
   const [confirmClose, setConfirmClose] = useState(false);
   const [review, setReview] = useState<'course' | 'relator' | null>(null);
+  const [relatorId, setRelatorId] = useState('');
   const participantsRef = useRef<HTMLDivElement>(null);
   const syllabusRef = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
@@ -105,6 +106,21 @@ function CourseFolder({ runId }: { runId: string }) {
     void queryClient.invalidateQueries({ queryKey: ['readiness'] });
     void queryClient.invalidateQueries({ queryKey: ['kpis-summary'] });
   };
+
+  const relatorsQuery = useQuery({
+    queryKey: ['relators', activeOrganizationId],
+    queryFn: () => api.listRelators(),
+    enabled: review === 'relator' && !readOnly,
+    select: ({ data }) => data.filter((person) => person.status === 'habilitado'),
+  });
+  const assignRelator = useMutation({
+    mutationFn: (id: string) => api.updateCourseRun(runId, { relator_id: id }),
+    onSuccess: () => {
+      setReview(null);
+      setActionError(null);
+      invalidateAll();
+    },
+  });
 
   const updateParticipantMutation = useMutation({
     mutationFn: ({
@@ -252,10 +268,17 @@ function CourseFolder({ runId }: { runId: string }) {
     },
     {
       key: 'relator_habilitado',
-      label: 'Relator asignado con carpeta vigente (Habilitado)',
+      label: relator ? 'Relator: ' + relator.full_name : 'Falta asignar un Relator habilitado',
       done: checklist.relator_habilitado,
       action: (
-        <Button size="small" onClick={() => setReview('relator')}>
+        <Button
+          size="small"
+          onClick={() => {
+            setRelatorId('');
+            assignRelator.reset();
+            setReview('relator');
+          }}
+        >
           Revisar Relator
         </Button>
       ),
@@ -435,11 +458,60 @@ function CourseFolder({ runId }: { runId: string }) {
               </Button>
             </Stack>
           ) : (
-            <Typography>
-              {relator
-                ? relator.full_name + ' · ' + (relator_warning?.message ?? relator.status)
-                : 'Sin Relator asignado. Solicita la asignación al coordinador de la OTEC.'}
-            </Typography>
+            <Stack spacing={2} sx={{ pt: 1 }}>
+              {relator && (
+                <Typography>
+                  {relator.full_name} · {relator_warning?.message ?? relator.status}
+                </Typography>
+              )}
+              {relatorsQuery.isLoading ? (
+                <LinearProgress />
+              ) : relatorsQuery.isError ? (
+                <Alert
+                  severity="error"
+                  action={<Button onClick={() => void relatorsQuery.refetch()}>Reintentar</Button>}
+                >
+                  No se pudo cargar la lista de relatores.
+                </Alert>
+              ) : !relatorsQuery.data?.length ? (
+                <Alert severity="info">
+                  No hay relatores habilitados. Revisa sus antecedentes en Relatores.
+                </Alert>
+              ) : (
+                <>
+                  <TextField
+                    select
+                    SelectProps={{ native: true }}
+                    InputLabelProps={{ shrink: true }}
+                    label="Relator habilitado"
+                    value={relatorId}
+                    onChange={(event) => setRelatorId(event.target.value)}
+                    disabled={assignRelator.isPending}
+                  >
+                    <option value="">Selecciona un Relator</option>
+                    {relatorsQuery.data.map((person) => (
+                      <option key={person.id} value={person.id}>
+                        {person.full_name} · {person.rut}
+                      </option>
+                    ))}
+                  </TextField>
+                  {assignRelator.isError && (
+                    <Alert severity="error">{getErrorMessage(assignRelator.error)}</Alert>
+                  )}
+                  <Button
+                    variant="contained"
+                    disabled={
+                      readOnly ||
+                      assignRelator.isPending ||
+                      !relatorsQuery.data.some((r) => r.id === relatorId)
+                    }
+                    onClick={() => assignRelator.mutate(relatorId)}
+                  >
+                    Asignar Relator
+                  </Button>
+                </>
+              )}
+            </Stack>
           )}
         </DialogContent>
         <DialogActions>

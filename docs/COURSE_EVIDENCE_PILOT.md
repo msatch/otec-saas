@@ -17,6 +17,16 @@ Antes de mostrar la solución, observa cómo resolvieron el último caso real. P
 
 El botón Emitir Diplomas considera la aprobación explícita. Si no se ha registrado una decisión, aplica el criterio de asistencia mínima de 75 % y nota mínima 4,0 cuando hay nota. La entrega por encuesta depende de la configuración de la ejecución. Una respuesta por sí sola no acredita la aprobación. El estado de la carpeta no garantiza la certificación ni comprueba el contenido de cada archivo.
 
+## Verificación técnica local
+
+Usa una base PostgreSQL 16 desechable con las migraciones aplicadas y una tabla DynamoDB local con claves de texto `PK` y `SK`. Ejecuta la API local en `127.0.0.1:8080` con `CONFIG_SOURCE=env`, `APP_ENVIRONMENT=local`, `DEV_AUTH=1`, el rol restringido `otec_app` y `AWS_ENDPOINT_URL` apuntando al emulador. Usa solo credenciales ficticias. No conectes este ejercicio a producción.
+
+En una terminal con Node 20, Python 3 y `psql`, configura `PGHOST` local, `PGPORT`, `PGDATABASE` y `PGUSER` para crear datos de prueba en la misma base con el rol de preparación. Desde la raíz, ejecuta `node scripts/course-evidence-smoke.mjs`. Cada ejecución deja una OTEC ficticia y dos carpetas en el entorno desechable.
+
+La prueba consulta dos veces el semáforo antes de cada cambio, compara las carpetas pendientes con el detalle y vuelve a comprobar el resultado después de registrar una nota, emitir un diploma, recibir una encuesta, cambiar la aprobación y asignar un Relator. Verifica el evento de cierre, la restricción de la prueba gratuita, el ZIP Pro y la revocación de la sala. Los respaldos de prueba contienen referencias ficticias. No se suben archivos ni se cobran suscripciones.
+
+Para comprobar la vista externa, abre el enlace en un perfil de navegador independiente e ingresa el PIN. En la cláusula 8, elige **Revisar respaldos**. Compara las seis comprobaciones y los totales con la carpeta del coordinador. Revoca el enlace desde la sesión interna. La sala abierta debe ocultarse al volver al primer plano o en la siguiente comprobación de acceso, cada minuto mientras está visible. La revocación impide nuevos accesos. No permite retirar información que ya se haya copiado.
+
 ## Registro privado por sesión
 
 | Equipo anónimo | Método | Minutos activos | Espera | Doble ingreso | Errores | Verificación sin ayuda | Uso obligatorio |

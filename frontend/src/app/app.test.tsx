@@ -105,7 +105,7 @@ describe('app smoke', () => {
     );
     expect(
       await screen.findByText(
-        /Autodiagnóstico NCh 2728: ¿Tu OTEC pasa la auditoría de seguimiento hoy\?/i,
+        /Autodiagnóstico NCh 2728: ¿Qué respaldos necesitas revisar\?/i,
       ),
     ).toBeInTheDocument();
   });

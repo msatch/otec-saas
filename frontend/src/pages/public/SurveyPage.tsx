@@ -216,10 +216,11 @@ export function SurveyPage() {
                   </Box>
 
                   <TextField
-                    label={
+                    label="Tu RUT (opcional)"
+                    helperText={
                       info.unlock_diploma_on_survey
-                        ? 'Tu RUT (para desbloquear tu Diploma)'
-                        : 'Tu RUT (opcional)'
+                        ? 'Ingresa tu RUT para consultar si tienes un diploma disponible. Responder la encuesta no acredita la aprobación del curso.'
+                        : undefined
                     }
                     placeholder="12.345.678-5"
                     size="small"

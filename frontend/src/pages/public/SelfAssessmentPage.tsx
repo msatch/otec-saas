@@ -209,11 +209,11 @@ export function SelfAssessmentPage() {
         {/* Header */}
         <Box>
           <Typography variant="h4" component="h1" gutterBottom>
-            Autodiagnóstico NCh 2728: ¿Tu OTEC pasa la auditoría de seguimiento hoy?
+            Autodiagnóstico NCh 2728: ¿Qué respaldos necesitas revisar?
           </Typography>
           <Typography variant="body1" color="text.secondary" sx={{ maxWidth: '68ch' }}>
-            Responde 15 preguntas prácticas basadas en las Cláusulas 4 a 10 de NCh 2728:2015, obtén
-            tu Semáforo de Preparación al instante y descarga tu Informe de Brechas en PDF gratis.
+            Responde 15 preguntas sobre las cláusulas 4 a 10 y descarga tu Informe de Brechas en PDF.
+            El puntaje se basa en tus respuestas. No verifica documentos ni certifica el cumplimiento de la norma.
           </Typography>
         </Box>
 
@@ -602,7 +602,7 @@ export function SelfAssessmentPage() {
                           sx={{ height: 6 }}
                         />
                         <Typography variant="caption" fontWeight={600} sx={tabularSx}>
-                          {cs.pct}% cumplimiento
+                          {cs.pct}% declarado
                         </Typography>
                       </Stack>
                     </Box>
@@ -618,7 +618,7 @@ export function SelfAssessmentPage() {
               </Typography>
               {result.gaps.length === 0 ? (
                 <Alert severity="success">
-                  ¡Excelente! Tu OTEC declaró cumplimiento al día en los 15 puntos evaluados.
+                  Respondiste «Sí» a las 15 preguntas. Comprueba cada respuesta con un respaldo vigente.
                 </Alert>
               ) : (
                 <List dense disablePadding>
