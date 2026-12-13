@@ -22,6 +22,8 @@ pub struct AppConfig {
     pub db_name: String,
     pub db_username: String,
     pub db_password: String,
+    pub bsale: String,
+    pub platform_password: String,
     pub dynamodb_table_name: String,
     pub evidence_bucket: String,
     pub jwt_issuer: String,
@@ -75,7 +77,9 @@ const ENV_KEYS: [(&str, &str); 11] = [
     ("auth/jwt-audience", "AUTH_JWT_AUDIENCE"),
 ];
 
-const OPTIONAL_ENV_KEYS: [(&str, &str); 9] = [
+const OPTIONAL_ENV_KEYS: [(&str, &str); 11] = [
+    ("billing/bsale-json", "BSALE_JSON"),
+    ("db/platform-password", "PLATFORM_PASSWORD"),
     ("auth/jwt-secret", "AUTH_JWT_SECRET"),
     ("auth/google-client-id", "GOOGLE_CLIENT_ID"),
     ("auth/google-allowed-hd", "GOOGLE_ALLOWED_HD"),
@@ -162,6 +166,8 @@ impl AppConfig {
             db_name: req(p, "db/name")?,
             db_username: req(p, "db/username")?,
             db_password: req(p, "db/password")?,
+            bsale: opt(p, "billing/bsale-json", ""),
+            platform_password: opt(p, "db/platform-password", ""),
             dynamodb_table_name: req(p, "dynamodb/table-name")?,
             evidence_bucket: req(p, "s3/evidence-bucket")?,
             jwt_issuer: req(p, "auth/jwt-issuer")?,

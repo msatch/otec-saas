@@ -129,6 +129,13 @@ export class BackendConstruct extends Construct {
     });
     this.function.grantInvoke(schedulerRole);
 
+    new scheduler.CfnSchedule(this, 'BillingReconciliation', {
+      scheduleExpression: 'rate(1 minute)',
+      flexibleTimeWindow: { mode: 'OFF' },
+      target: { arn: this.function.functionArn, roleArn: schedulerRole.roleArn,
+        input: JSON.stringify({ task: 'billing_reconcile' }) },
+    });
+
     this.dailyRemindersSchedule = new scheduler.CfnSchedule(this, 'DailyRemindersSchedule', {
       name: `${prefix(config.stage)}-daily-reminders`,
       description: 'Daily NCh 2728 expiry alerts, 30-60d CAPA efficacy reminders, and audit countdown checks',

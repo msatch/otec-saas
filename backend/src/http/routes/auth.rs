@@ -26,6 +26,36 @@ use crate::http::middleware::{
     ACCESS_COOKIE_NAME, NONCE_COOKIE_NAME, REFRESH_COOKIE_NAME,
 };
 
+use crate::adapters::dynamodb::hash_token;
+async fn register(s: &AppState, i: &IssuedSession, old: Option<&str>) -> Result<(), ApiError> {
+    let j = verify_hs256_jwt(
+        &i.access_token,
+        &s.config.jwt_secret,
+        &s.config.jwt_issuer,
+        &s.config.jwt_audience,
+        Utc::now().timestamp(),
+    )
+    .map_err(|_| ApiError::Unauthorized)?
+    .jti
+    .ok_or(ApiError::Unauthorized)?;
+    let query = if let Some(raw) = old {
+        sqlx::query_scalar::<_, bool>("select platform.rotate($1,$2,$3,$4)")
+            .bind(i.response.user.id)
+            .bind(hash_token(raw))
+    } else {
+        sqlx::query_scalar("select platform.start_session($1,$2,$3)").bind(i.response.user.id)
+    };
+    if !query
+        .bind(j)
+        .bind(hash_token(&i.refresh_token))
+        .fetch_one(&s.pool)
+        .await
+        .map_err(|_| ApiError::Unavailable)?
+    {
+        return Err(ApiError::Unauthorized);
+    }
+    Ok(())
+}
 type Shared = State<Arc<AppState>>;
 
 fn extract_client_ip(headers: &HeaderMap) -> String {
@@ -157,6 +187,7 @@ async fn google_login(
         .await?;
 
     let secure = s.config.environment != "local";
+    register(&s, &issued, None).await?;
     Ok(session_into_response(StatusCode::OK, issued, secure, true))
 }
 
@@ -173,6 +204,12 @@ async fn refresh_session(State(s): Shared, parts: Parts) -> Result<Response, Api
         .await?;
 
     let secure = s.config.environment != "local";
+    register(
+        &s,
+        &issued,
+        Some(raw_refresh.as_deref().ok_or(ApiError::Unauthorized)?),
+    )
+    .await?;
     Ok(session_into_response(StatusCode::OK, issued, secure, false))
 }
 
@@ -202,6 +239,12 @@ async fn logout(State(s): Shared, parts: Parts) -> Result<Response, ApiError> {
         .and_then(|c| c.jti)
     });
 
+    sqlx::query("select platform.end_session($1,$2)")
+        .bind(&access_jti)
+        .bind(raw_refresh.as_deref().map(hash_token))
+        .execute(&s.pool)
+        .await
+        .map_err(|_| ApiError::Unavailable)?;
     s.auth
         .logout(raw_refresh.as_deref(), access_jti.as_deref())
         .await?;
@@ -259,17 +302,34 @@ async fn bootstrap_organization(
     Json(input): Json<BootstrapOrganizationInput>,
 ) -> Result<Response, ApiError> {
     let issued = s.auth.bootstrap_organization(user.user_id, input).await?;
-    let secure = s.config.environment != "local";
-    Ok(session_into_response(
-        StatusCode::CREATED,
-        issued,
-        secure,
-        false,
+    Ok((StatusCode::CREATED, Json(json!({"data":issued}))).into_response())
+}
+async fn devices(
+    State(s): Shared,
+    user: AuthenticatedUser,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>, ApiError> {
+    let v = sqlx::query_scalar::<_, Option<String>>("select platform.devices($1,$2,$3,$4)")
+        .bind(user.user_id)
+        .bind(user.jti)
+        .bind(body["action"].as_str().unwrap_or("list"))
+        .bind(
+            body["id"]
+                .as_str()
+                .and_then(|x| uuid::Uuid::parse_str(x).ok()),
+        )
+        .fetch_one(&s.pool)
+        .await
+        .map_err(|_| ApiError::Unavailable)?
+        .ok_or(ApiError::Unauthorized)?;
+    Ok(Json(
+        json!({"data":serde_json::from_str::<Value>(&v).map_err(|_|ApiError::Internal)?}),
     ))
 }
-
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
+        .route("/api/v1/auth/invitations", post(invitations))
+        .route("/api/v1/auth/sessions", post(devices))
         .route("/api/v1/auth/nonce", post(issue_nonce))
         .route("/api/v1/auth/google", post(google_login))
         .route("/api/v1/auth/refresh", post(refresh_session))
@@ -281,4 +341,28 @@ pub fn router() -> Router<Arc<AppState>> {
             "/api/v1/auth/bootstrap-organization",
             post(bootstrap_organization),
         )
+}
+
+async fn invitations(
+    State(s): Shared,
+    user: AuthenticatedUser,
+    Json(input): Json<Value>,
+) -> Result<Json<Value>, ApiError> {
+    let invite = if input["id"].is_null() {
+        None
+    } else {
+        Some(
+            serde_json::from_value::<uuid::Uuid>(input["id"].clone())
+                .map_err(|_| ApiError::Forbidden)?,
+        )
+    };
+    let list = sqlx::query_scalar::<_, String>("select platform.invitations($1,$2)")
+        .bind(user.user_id)
+        .bind(invite)
+        .fetch_one(&s.pool)
+        .await
+        .map_err(|_| ApiError::Forbidden)?;
+    Ok(Json(
+        json!({"data":serde_json::from_str::<Value>(&list).map_err(|_|ApiError::Internal)?}),
+    ))
 }

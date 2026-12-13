@@ -248,6 +248,9 @@ impl AuditRoomService {
         ctx: &TenantContext,
         input: CreateAuditRoomInput,
     ) -> PortResult<CreatedAuditRoom> {
+        if !ctx.can_manage_organization() {
+            return Err(PortError::Forbidden);
+        }
         self.plan_gate
             .check(ctx, PlanAction::CreateAuditRoom)
             .await?;
@@ -303,6 +306,9 @@ impl AuditRoomService {
     }
 
     pub async fn revoke_audit_room(&self, ctx: &TenantContext, room_id: Uuid) -> PortResult<()> {
+        if !ctx.can_manage_organization() {
+            return Err(PortError::Forbidden);
+        }
         self.repo.revoke_audit_room(ctx, room_id).await
     }
 

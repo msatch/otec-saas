@@ -29,7 +29,7 @@ import CheckIcon from '@mui/icons-material/Check';
 import WorkspacePremiumOutlinedIcon from '@mui/icons-material/WorkspacePremiumOutlined';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import { api } from '@/api/endpoints';
-import { ApiError } from '@/api/client';
+import { ApiError, apiData } from '@/api/client';
 import { useTenant } from '@/app/TenantContext';
 import type { AvailablePlan, BillingProvider, PlanTier } from '@/domain/nch2728';
 import { formatRut } from '@/domain/rut';
@@ -116,6 +116,9 @@ export function SubscriptionPage() {
   const [billingRut, setBillingRut] = useState('');
   const [billingLegalName, setBillingLegalName] = useState('');
   const [billingGiro, setBillingGiro] = useState('');
+  const [address, setAddress] = useState('');
+  const [municipality, setMunicipality] = useState('');
+  const [city, setCity] = useState('');
   const [billingEmail, setBillingEmail] = useState('');
   const [invoiceSaved, setInvoiceSaved] = useState(false);
 
@@ -124,10 +127,17 @@ export function SubscriptionPage() {
   const subQuery = useQuery({
     queryKey: ['billing-subscription', activeOrganizationId],
     queryFn: () => api.getSubscription(),
+    enabled: canManageBilling,
+    refetchInterval: (q) =>
+      checkoutReturn === 'pending' &&
+      q.state.data?.plan_status !== 'active' &&
+      q.state.dataUpdateCount < 20
+        ? 6000
+        : false,
   });
 
   useEffect(() => {
-    if (checkoutReturn === 'success') {
+    if (checkoutReturn === 'pending') {
       void queryClient.invalidateQueries({ queryKey: ['billing-subscription'] });
     }
   }, [checkoutReturn, queryClient]);
@@ -138,6 +148,11 @@ export function SubscriptionPage() {
   };
 
   const sub = subQuery.data;
+  const recurring = sub?.recurring;
+  const cancel = useMutation({
+    mutationFn: () =>
+      apiData('/billing/cancel', { method: 'POST', body: { provider_id: recurring?.provider_id } }),
+  });
 
   useEffect(() => {
     if (!sub) return;
@@ -146,6 +161,9 @@ export function SubscriptionPage() {
       sub.invoice_details?.billing_legal_name ?? activeOrganization?.legal_name ?? '',
     );
     setBillingGiro(sub.invoice_details?.billing_giro ?? '');
+    setAddress(sub.invoice_details?.billing_address ?? '');
+    setMunicipality(sub.invoice_details?.billing_municipality ?? '');
+    setCity(sub.invoice_details?.billing_city ?? '');
     setBillingEmail(sub.invoice_details?.billing_email ?? '');
   }, [sub, activeOrganization]);
 
@@ -155,6 +173,9 @@ export function SubscriptionPage() {
         billing_rut: formatRut(billingRut),
         billing_legal_name: billingLegalName.trim(),
         billing_giro: billingGiro.trim() || null,
+        billing_address: address.trim(),
+        billing_municipality: municipality.trim(),
+        billing_city: city.trim(),
         billing_email: billingEmail.trim(),
       }),
     onSuccess: () => {
@@ -187,13 +208,62 @@ export function SubscriptionPage() {
         title="Plan y Suscripción"
         subtitle={
           activeOrganization
-            ? `Suscripción independiente de ${activeOrganization.brand_name || activeOrganization.legal_name} (RUT ${activeOrganization.rut}). Pagos mensuales en UF vía Flow.cl o Mercado Pago.`
-            : 'Administra el plan de tu OTEC, límites de ejecuciones SENCE y pagos mensuales en UF vía Flow.cl o Mercado Pago.'
+            ? `Suscripción independiente de ${activeOrganization.brand_name || activeOrganization.legal_name} (RUT ${activeOrganization.rut}). Pagos mensuales con Mercado Pago (monto fijo en CLP al contratar).`
+            : 'Administra el plan de tu OTEC, límites de ejecuciones SENCE y pagos mensuales con Mercado Pago (monto fijo en CLP al contratar).'
         }
       />
 
-      {checkoutReturn === 'success' && (
-        <Alert severity="success">
+      {recurring && (
+        <Paper variant="outlined" sx={{ p: 3 }}>
+          <Stack spacing={2}>
+            <Typography variant="h6">Cobro automático · Mercado Pago</Typography>
+            <Typography>
+              {recurring.state} · {recurring.amount.toLocaleString('es-CL')} CLP al mes{' '}
+              {recurring.next_charge && recurring.state !== 'cancelled'
+                ? '· Próximo cobro ' + new Date(recurring.next_charge).toLocaleDateString('es-CL')
+                : ''}
+            </Typography>
+            {recurring.link && (
+              <Button href={recurring.link} variant="contained">
+                Completar autorización
+              </Button>
+            )}
+            {recurring.provider_id && recurring.state !== 'cancelled' && (
+              <Button
+                disabled={cancel.isPending || cancel.isSuccess}
+                onClick={() => {
+                  if (
+                    confirm(
+                      '¿Cancelar los próximos cobros de este OTEC? Mantendrás acceso hasta el fin del período pagado.',
+                    )
+                  )
+                    cancel.mutate();
+                }}
+              >
+                Cancelar renovación
+              </Button>
+            )}
+            {cancel.isSuccess && (
+              <Alert severity="info">
+                Solicitud recibida. Actualiza en un minuto para verificar la cancelación.
+              </Alert>
+            )}
+            {cancel.isError && (
+              <Alert severity="error">
+                No se pudo confirmar la cancelación. Verifica tu suscripción en Mercado Pago.
+              </Alert>
+            )}
+            {recurring.charges.map((x) => (
+              <Typography key={x.due}>
+                {new Date(x.due).toLocaleDateString('es-CL')} · {x.amount.toLocaleString('es-CL')}{' '}
+                CLP · {x.status} {x.folio ? '· DTE Nº ' + x.folio : ''}
+              </Typography>
+            ))}
+          </Stack>
+        </Paper>
+      )}
+      {checkoutReturn === 'pending' && sub?.plan_status !== 'active' && (
+        <Alert severity="info">
           ¡Recibimos tu retorno desde la pasarela de pago! Tu suscripción se activará
           automáticamente en cuanto se confirme la notificación del pago.
         </Alert>
@@ -240,7 +310,13 @@ export function SubscriptionPage() {
                 spacing={2}
               >
                 <Stack spacing={0.5}>
-                  <Stack direction="row" spacing={1.25} alignItems="center" flexWrap="wrap" useFlexGap>
+                  <Stack
+                    direction="row"
+                    spacing={1.25}
+                    alignItems="center"
+                    flexWrap="wrap"
+                    useFlexGap
+                  >
                     <WorkspacePremiumOutlinedIcon color="primary" />
                     <Typography variant="h5" fontWeight={700}>
                       {sub.plan_name}
@@ -396,7 +472,11 @@ export function SubscriptionPage() {
 
                       <List dense disablePadding>
                         {planItem.highlights.map((hl) => (
-                          <ListItem key={hl} disableGutters sx={{ py: 0.4, alignItems: 'flex-start' }}>
+                          <ListItem
+                            key={hl}
+                            disableGutters
+                            sx={{ py: 0.4, alignItems: 'flex-start' }}
+                          >
                             <ListItemIcon sx={{ minWidth: 26, mt: 0.35 }}>
                               <CheckIcon fontSize="small" color="success" />
                             </ListItemIcon>
@@ -457,7 +537,7 @@ export function SubscriptionPage() {
               <EmptyState
                 icon={<ReceiptLongOutlinedIcon fontSize="small" />}
                 title="Sin cobros ni eventos de facturación registrados"
-                description="Cuando actives o renueves tu plan vía Flow.cl o Mercado Pago, cada comprobante quedará registrado aquí."
+                description="Cuando actives o renueves tu plan con Mercado Pago (monto fijo en CLP al contratar), cada comprobante quedará registrado aquí."
                 compact
               />
             ) : (
@@ -574,6 +654,36 @@ export function SubscriptionPage() {
                     size="small"
                     fullWidth
                     required
+                  />
+                </Grid>
+                <Grid item xs={12} sm={4}>
+                  <TextField
+                    label="Dirección"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    fullWidth
+                    required
+                    size="small"
+                  />
+                </Grid>
+                <Grid item xs={12} sm={4}>
+                  <TextField
+                    label="Comuna"
+                    value={municipality}
+                    onChange={(e) => setMunicipality(e.target.value)}
+                    fullWidth
+                    required
+                    size="small"
+                  />
+                </Grid>
+                <Grid item xs={12} sm={4}>
+                  <TextField
+                    label="Ciudad"
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    fullWidth
+                    required
+                    size="small"
                   />
                 </Grid>
               </Grid>

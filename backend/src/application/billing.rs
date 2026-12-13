@@ -101,6 +101,9 @@ impl BillingService {
                 billing_rut: sub.billing_rut,
                 billing_legal_name: sub.billing_legal_name,
                 billing_giro: sub.billing_giro,
+                billing_address: sub.billing_address,
+                billing_municipality: sub.billing_municipality,
+                billing_city: sub.billing_city,
                 billing_email: sub.billing_email,
             },
             trial_starts_at: sub.trial_starts_at,
@@ -540,6 +543,9 @@ impl BillingService {
             billing_rut: parsed_rut.formatted(),
             billing_legal_name: legal_name,
             billing_giro: giro,
+            billing_address: input.billing_address,
+            billing_municipality: input.billing_municipality,
+            billing_city: input.billing_city,
             billing_email: email,
         };
         let updated = self
@@ -705,6 +711,9 @@ mod tests {
                 billing_rut: sub.billing_rut.clone(),
                 billing_legal_name: sub.billing_legal_name.clone(),
                 billing_giro: sub.billing_giro.clone(),
+                billing_address: sub.billing_address.clone(),
+                billing_municipality: sub.billing_municipality.clone(),
+                billing_city: sub.billing_city.clone(),
                 billing_email: sub.billing_email.clone(),
             })
         }
@@ -767,6 +776,9 @@ mod tests {
                 billing_rut: Some("76.123.456-0".to_owned()),
                 billing_legal_name: Some("OTEC Test SpA".to_owned()),
                 billing_giro: Some("Capacitación".to_owned()),
+                billing_address: None,
+                billing_municipality: None,
+                billing_city: None,
                 billing_email: Some("facturacion@otec.cl".to_owned()),
                 trial_starts_at: now - Duration::days(2),
                 trial_ends_at,

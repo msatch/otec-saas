@@ -712,10 +712,7 @@ export interface VerifyCapaEfficacyInput {
 }
 
 export type InternalAuditFindingStatus =
-  | 'conforme'
-  | 'nc_menor'
-  | 'nc_mayor'
-  | 'oportunidad_mejora';
+  'conforme' | 'nc_menor' | 'nc_mayor' | 'oportunidad_mejora';
 
 export interface InternalAuditFinding {
   id: string;
@@ -862,12 +859,7 @@ export interface AuditRoomBundle {
 export type PlanTier = 'trial' | 'base' | 'pro';
 
 export type PlanStatus =
-  | 'trialing'
-  | 'active'
-  | 'past_due'
-  | 'canceled'
-  | 'expired'
-  | 'pending_payment';
+  'trialing' | 'active' | 'past_due' | 'canceled' | 'expired' | 'pending_payment';
 
 export type BillingProvider = 'flow' | 'mercado_pago';
 
@@ -909,6 +901,9 @@ export interface BillingEventSummary {
 export interface BillingInvoiceDetails {
   billing_rut?: string | null;
   billing_legal_name?: string | null;
+  billing_address?: string | null;
+  billing_city?: string | null;
+  billing_municipality?: string | null;
   billing_giro?: string | null;
   billing_email?: string | null;
 }
@@ -916,6 +911,9 @@ export interface BillingInvoiceDetails {
 export interface UpdateBillingInvoiceInput {
   billing_rut: string;
   billing_legal_name: string;
+  billing_address?: string | null;
+  billing_city?: string | null;
+  billing_municipality?: string | null;
   billing_giro?: string | null;
   billing_email: string;
 }
@@ -939,6 +937,21 @@ export interface SubscriptionStatus {
   usage: BillingUsage;
   capabilities: BillingCapabilities;
   available_plans: AvailablePlan[];
+  recurring?: {
+    provider_id: string | null;
+    state: string;
+    amount: number;
+    next_charge: string | null;
+    link: string | null;
+    charges: Array<{
+      payment: string | null;
+      status: string;
+      amount: number;
+      due: string;
+      paid: string | null;
+      folio: string | null;
+    }>;
+  } | null;
   recent_events: BillingEventSummary[];
 }
 
@@ -955,7 +968,7 @@ export interface CreateCheckoutResult {
   amount_uf: number;
   amount_clp: number;
   checkout_url: string;
-  expires_at: string;
+  expires_at?: string;
 }
 
 export interface ConsultantOtecAlert {

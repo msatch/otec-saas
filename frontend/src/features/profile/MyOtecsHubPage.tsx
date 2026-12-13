@@ -1,3 +1,4 @@
+import { Invitations } from '@/app/Invitations';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -136,6 +137,7 @@ export function MyOtecsHubPage() {
 
   return (
     <Stack spacing={3}>
+      <Invitations />
       <PageHeader
         title="Mis OTECs"
         subtitle="Tu perfil personal centraliza todos los OTECs que administras o asesoras. Cada OTEC opera en un entorno aislado con su propio RUT, SGC NCh 2728 y suscripción."
@@ -171,8 +173,8 @@ export function MyOtecsHubPage() {
               </Typography>
             </Stack>
             <Typography variant="body2" color="text.secondary">
-              Aún no tienes OTECs vinculados a <strong>{user?.email}</strong>. Si eres consultor
-              NCh 2728, comparte tu correo con el dueño del OTEC para que te invite sin costo desde
+              Aún no tienes OTECs vinculados a <strong>{user?.email}</strong>. Si eres consultor NCh
+              2728, comparte tu correo con el dueño del OTEC para que te invite sin costo desde
               <strong> Equipo</strong> (tu cupo de consultor es gratuito e ilimitado).
             </Typography>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>

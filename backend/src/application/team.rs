@@ -406,6 +406,9 @@ mod tests {
                 billing_rut: None,
                 billing_legal_name: None,
                 billing_giro: None,
+                billing_address: None,
+                billing_municipality: None,
+                billing_city: None,
                 billing_email: None,
                 trial_starts_at: now,
                 trial_ends_at: now,
@@ -455,6 +458,9 @@ mod tests {
                 billing_rut: Some(input.billing_rut.clone()),
                 billing_legal_name: Some(input.billing_legal_name.clone()),
                 billing_giro: input.billing_giro.clone(),
+                billing_address: Some(input.billing_address.clone()),
+                billing_municipality: Some(input.billing_municipality.clone()),
+                billing_city: Some(input.billing_city.clone()),
                 billing_email: Some(input.billing_email.clone()),
             })
         }

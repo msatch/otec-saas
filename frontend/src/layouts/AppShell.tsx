@@ -93,6 +93,7 @@ function AppShellInner() {
     organizations,
     activeOrganization,
     activeOrganizationId,
+    switchKey,
     isLoadingOrganizations,
     hasConsultantAccess,
     switchOrganization,
@@ -279,12 +280,7 @@ function AppShellInner() {
             <MenuIcon />
           </IconButton>
 
-          <Stack
-            direction="row"
-            spacing={1}
-            alignItems="center"
-            sx={{ flexGrow: 1, minWidth: 0 }}
-          >
+          <Stack direction="row" spacing={1} alignItems="center" sx={{ flexGrow: 1, minWidth: 0 }}>
             <Typography
               variant="body2"
               color="text.secondary"
@@ -513,7 +509,7 @@ function AppShellInner() {
           }}
         >
           <PlanGatingBanner />
-          <Outlet />
+          <Outlet key={switchKey} />
         </Box>
       </Box>
     </Box>

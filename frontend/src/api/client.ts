@@ -58,12 +58,14 @@ interface AuthContext {
   organizationId: string | null;
 }
 
+let generation = 0;
 const auth: AuthContext = { token: null, organizationId: readStoredTenant() };
 
 type TenantListener = (organizationId: string | null) => void;
 const tenantListeners = new Set<TenantListener>();
 
 export function setAuthToken(token: string | null): void {
+  generation++;
   auth.token = token;
 }
 
@@ -72,6 +74,7 @@ export function getTenant(): string | null {
 }
 
 export function setTenant(organizationId: string | null): void {
+  if (auth.organizationId !== organizationId || !organizationId) generation++;
   auth.organizationId = organizationId;
   writeStoredTenant(organizationId);
   tenantListeners.forEach((listener) => listener(organizationId));
@@ -108,11 +111,13 @@ async function tryRefreshSessionCookie(): Promise<boolean> {
         'X-Requested-With': 'XMLHttpRequest',
       };
       if (auth.organizationId) headers['X-Organization-Id'] = auth.organizationId;
-      const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
-        method: 'POST',
-        headers,
-        credentials: 'include',
-      });
+      const res = await withSessionLock(() =>
+        fetch(`${API_BASE_URL}/auth/refresh`, {
+          method: 'POST',
+          headers,
+          credentials: 'include',
+        }),
+      );
       return res.ok;
     } catch {
       return false;
@@ -129,6 +134,11 @@ function shouldAttemptAutoRefresh(path: string, opts: RequestOptions, status: nu
 }
 
 export async function apiRequest<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+  const started = generation;
+  const assertCurrent = () => {
+    if (!opts.public && generation !== started)
+      throw new ApiError(409, 'changed', 'Cambió la sesión o el OTEC.');
+  };
   const base = opts.baseUrl ?? (opts.public ? API_PUBLIC_BASE_URL : API_BASE_URL);
   const qs = opts.query
     ? Object.entries(opts.query)
@@ -154,8 +164,10 @@ export async function apiRequest<T>(path: string, opts: RequestOptions = {}): Pr
     signal: opts.signal,
   });
 
+  assertCurrent();
   if (shouldAttemptAutoRefresh(path, opts, res.status)) {
     const refreshed = await tryRefreshSessionCookie();
+    assertCurrent();
     if (refreshed) {
       return apiRequest<T>(path, { ...opts, _retriedAfterRefresh: true });
     }
@@ -205,6 +217,11 @@ export async function apiPaginated<T>(
 
 /** Fetches a binary blob (e.g. ZIP/PDF) from an authenticated endpoint with standard ApiError parsing. */
 export async function apiBlob(path: string, opts: RequestOptions = {}): Promise<Blob> {
+  const started = generation;
+  const assertCurrent = () => {
+    if (!opts.public && generation !== started)
+      throw new ApiError(409, 'changed', 'Cambió la sesión o el OTEC.');
+  };
   const base = opts.baseUrl ?? (opts.public ? API_PUBLIC_BASE_URL : API_BASE_URL);
   const qs = opts.query
     ? Object.entries(opts.query)
@@ -228,8 +245,10 @@ export async function apiBlob(path: string, opts: RequestOptions = {}): Promise<
     signal: opts.signal,
   });
 
+  assertCurrent();
   if (shouldAttemptAutoRefresh(path, opts, res.status)) {
     const refreshed = await tryRefreshSessionCookie();
+    assertCurrent();
     if (refreshed) {
       return apiBlob(path, { ...opts, _retriedAfterRefresh: true });
     }
@@ -251,4 +270,8 @@ export async function apiBlob(path: string, opts: RequestOptions = {}): Promise<
     );
   }
   return res.blob();
+}
+
+export function withSessionLock<T>(fn: () => Promise<T>): Promise<T> {
+  return navigator.locks ? navigator.locks.request('otec-session', fn) : fn();
 }

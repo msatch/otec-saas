@@ -1,10 +1,19 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getTenant, setTenant, subscribeTenant } from '@/api/client';
 import { api } from '@/api/endpoints';
 import type { OrganizationSummary } from '@/domain/nch2728';
 
 interface TenantContextValue {
+  switchKey?: number;
   organizations: OrganizationSummary[];
   activeOrganizationId: string | null;
   activeOrganization: OrganizationSummary | null;
@@ -16,10 +25,11 @@ interface TenantContextValue {
 
 const TenantContext = createContext<TenantContextValue | null>(null);
 
-const GLOBAL_QUERY_KEYS = new Set(['organizations', 'consultant-organizations']);
+const GLOBAL_QUERY_KEYS = new Set(['auth', 'organizations', 'consultant-organizations']);
 
 export function TenantProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
+  const [switchKey, setSwitchKey] = useState(0);
   const [activeOrgId, setActiveOrgId] = useState<string | null>(() => getTenant());
 
   useEffect(() => {
@@ -57,7 +67,14 @@ export function TenantProvider({ children }: { children: ReactNode }) {
   const switchOrganization = useCallback(
     (organizationId: string) => {
       if (!organizationId) return;
+      const filter = {
+        predicate: (q: { queryKey: readonly unknown[] }) =>
+          !GLOBAL_QUERY_KEYS.has(String(q.queryKey[0])),
+      };
+      void queryClient.cancelQueries(filter);
+      queryClient.removeQueries(filter);
       setTenant(organizationId);
+      setSwitchKey((k) => k + 1);
       setActiveOrgId(organizationId);
       void queryClient.invalidateQueries({
         predicate: (query) => {
@@ -75,19 +92,19 @@ export function TenantProvider({ children }: { children: ReactNode }) {
   );
 
   const hasConsultantAccess = useMemo(
-    () =>
-      organizations.some((org) => org.role === 'consultant') || organizations.length > 1,
+    () => organizations.some((org) => org.role === 'consultant'),
     [organizations],
   );
 
   const canManageBilling = useMemo(() => {
-    if (!activeOrganization?.role) return true;
+    if (!activeOrganization?.role) return false;
     return activeOrganization.role === 'owner' || activeOrganization.role === 'admin';
   }, [activeOrganization]);
 
   const value = useMemo<TenantContextValue>(
     () => ({
       organizations,
+      switchKey,
       activeOrganizationId: activeOrganization?.id ?? activeOrgId,
       activeOrganization,
       isLoadingOrganizations: orgsQuery.isLoading,
@@ -97,6 +114,7 @@ export function TenantProvider({ children }: { children: ReactNode }) {
     }),
     [
       organizations,
+      switchKey,
       activeOrganization,
       activeOrgId,
       orgsQuery.isLoading,

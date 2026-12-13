@@ -29,7 +29,6 @@ use crate::ports::{
 pub const ACCESS_TOKEN_TTL_SECS: i64 = 15 * 60; // 15 minutes
 pub const REFRESH_TOKEN_TTL_SECS: i64 = 7 * 24 * 60 * 60; // 7 days
 pub const OAUTH_NONCE_TTL_SECS: i64 = 10 * 60; // 10 minutes
-const MAX_BOOTSTRAP_ORGS_PER_USER: usize = 10;
 
 #[derive(Clone)]
 pub struct AuthConfig {
@@ -334,15 +333,14 @@ impl AuthService {
     ) -> PortResult<()> {
         if let Some(raw) = raw_refresh_token.map(str::trim).filter(|t| !t.is_empty()) {
             let token_hash = hash_token(raw);
-            let _ = self
-                .idempotency
+            self.idempotency
                 .try_claim(
                     "revoked_refresh_token",
                     &token_hash,
                     &json!({ "logout": true }),
                     REFRESH_TOKEN_TTL_SECS,
                 )
-                .await;
+                .await?;
         }
 
         if let Some(jti) = access_jti.map(str::trim).filter(|j| !j.is_empty()) {
@@ -440,19 +438,12 @@ impl AuthService {
         &self,
         user_id: Uuid,
         input: BootstrapOrganizationInput,
-    ) -> PortResult<IssuedSession> {
+    ) -> PortResult<AuthSessionResponse> {
         let user = self
             .repo
             .get_user_by_id(user_id)
             .await?
             .ok_or(PortError::Unauthorized)?;
-
-        let existing_orgs = self.repo.list_user_organizations(user_id).await?;
-        if existing_orgs.len() >= MAX_BOOTSTRAP_ORGS_PER_USER {
-            return Err(PortError::Validation(
-                "Has alcanzado el máximo de organizaciones permitidas por cuenta.".to_owned(),
-            ));
-        }
 
         let legal_name = input.legal_name.trim().to_owned();
         if legal_name.len() < 3 || legal_name.len() > 160 {
@@ -547,9 +538,7 @@ impl AuthService {
             ))
             .await;
 
-        let organizations = self.repo.list_user_organizations(user.id).await?;
-        self.mint_session(user, organizations, Some(created.id))
-            .await
+        self.get_session(user.id, Some(created.id)).await
     }
 
     async fn mint_session(
@@ -999,21 +988,21 @@ mod tests {
             )
             .await
             .unwrap();
-        assert!(!bootstrapped.response.needs_organization_setup);
-        assert_eq!(bootstrapped.response.organizations.len(), 1);
-        assert_eq!(bootstrapped.response.organizations[0].rut, "76.086.428-5");
+        assert!(!bootstrapped.needs_organization_setup);
+        assert_eq!(bootstrapped.organizations.len(), 1);
+        assert_eq!(bootstrapped.organizations[0].rut, "76.086.428-5");
 
         // 5. Rotate refresh token once -> succeeds; re-using old refresh token -> rejected
         let rotated = svc
             .refresh_session(
-                Some(&bootstrapped.refresh_token),
-                bootstrapped.response.active_organization_id,
+                Some(&session.refresh_token),
+                bootstrapped.active_organization_id,
                 "127.0.0.1",
             )
             .await
             .unwrap();
         let reuse_old = svc
-            .refresh_session(Some(&bootstrapped.refresh_token), None, "127.0.0.1")
+            .refresh_session(Some(&session.refresh_token), None, "127.0.0.1")
             .await;
         assert!(matches!(reuse_old, Err(PortError::Unauthorized)));
 

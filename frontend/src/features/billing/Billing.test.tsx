@@ -103,7 +103,7 @@ describe('Module 6: Plan & Billing UI', () => {
     vi.clearAllMocks();
   });
 
-  it('renders current trial plan, usage limits, plan tiers, and initiates Flow/Mercado Pago checkout', async () => {
+  it('renders current trial plan, usage limits, plan tiers, and initiates Mercado Pago checkout', async () => {
     vi.mocked(api.getSubscription).mockResolvedValue(TRIAL_SUBSCRIPTION);
     vi.mocked(api.createBillingCheckout).mockResolvedValue({
       checkout_id: 'chk_01JTEST',

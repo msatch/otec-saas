@@ -48,8 +48,12 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const nextPath = sanitizeNextPath(searchParams.get('next'));
-  const { isAuthenticated, isLoading: authLoading, needsOrganizationSetup, applySession } =
-    useAuth();
+  const {
+    isAuthenticated,
+    isLoading: authLoading,
+    needsOrganizationSetup,
+    applySession,
+  } = useAuth();
 
   const gisStatus = useGoogleIdentityScript();
   const buttonContainerRef = useRef<HTMLDivElement | null>(null);
@@ -70,7 +74,7 @@ export function LoginPage() {
     onSuccess: (session) => {
       setAuthError(null);
       applySession(session);
-      if (session.needs_organization_setup) {
+      if (session.needs_organization_setup && nextPath !== '/admin') {
         navigate('/crear-otec', { replace: true });
       } else {
         navigate(nextPath, { replace: true });
@@ -95,9 +99,7 @@ export function LoginPage() {
     [loginMutation],
   );
 
-  const googleClientId = (
-    nonceQuery.data?.google_client_id || ENV_FALLBACK_CLIENT_ID
-  ).trim();
+  const googleClientId = (nonceQuery.data?.google_client_id || ENV_FALLBACK_CLIENT_ID).trim();
   const serverNonce = nonceQuery.data?.nonce;
 
   useEffect(() => {
@@ -137,7 +139,12 @@ export function LoginPage() {
   }, [gisStatus, googleClientId, serverNonce, handleCredential]);
 
   if (!authLoading && isAuthenticated) {
-    return <Navigate to={needsOrganizationSetup ? '/crear-otec' : nextPath} replace />;
+    return (
+      <Navigate
+        to={needsOrganizationSetup && nextPath !== '/admin' ? '/crear-otec' : nextPath}
+        replace
+      />
+    );
   }
 
   return (
@@ -189,8 +196,8 @@ export function LoginPage() {
           {nonceQuery.isSuccess && !googleClientId && (
             <Alert severity="info" sx={{ width: '100%', textAlign: 'left' }}>
               Falta configurar <code>GOOGLE_CLIENT_ID</code> en el servidor (o{' '}
-              <code>/otec-aldia/&lt;stage&gt;/auth/google-client-id</code> en AWS SSM) para habilitar
-              el botón de Google.
+              <code>/otec-aldia/&lt;stage&gt;/auth/google-client-id</code> en AWS SSM) para
+              habilitar el botón de Google.
             </Alert>
           )}
 

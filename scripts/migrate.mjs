@@ -104,6 +104,8 @@ async function ensureAppRole(client, appRole) {
       console.log(`verified/updated NOBYPASSRLS runtime role: ${appRole.user}`);
     }
 
+    await client.query(`GRANT USAGE ON SCHEMA platform TO ${roleIdent}`);
+    await client.query(`GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA platform TO ${roleIdent}`);
     await client.query(`GRANT USAGE ON SCHEMA public TO ${roleIdent}`);
     await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ${roleIdent}`);
     await client.query(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${roleIdent}`);

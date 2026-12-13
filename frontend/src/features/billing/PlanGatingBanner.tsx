@@ -17,6 +17,7 @@ export function PlanGatingBanner() {
       if (typeof api.getSubscription !== 'function') return null;
       return api.getSubscription();
     },
+    enabled: canManageBilling,
     staleTime: 60_000,
     retry: false,
   });
@@ -47,7 +48,8 @@ export function PlanGatingBanner() {
   if (isExpiredOrBlocked) {
     severity = 'error';
     message =
-      'Tu prueba gratuita finalizó — activa Plan OTEC Base (1,5 UF/mes) o Plan OTEC Pro (3,0 UF/mes) para crear nuevos cursos y emitir diplomas.';
+      (isTrial ? 'Tu prueba gratuita finalizó. ' : 'Tu OTEC requiere una suscripción vigente. ') +
+      'Activa Plan OTEC Base (1,5 UF/mes) o Plan OTEC Pro (3,0 UF/mes) para crear nuevos cursos y emitir diplomas.';
   } else if (isPastDue) {
     severity = 'warning';
     message =
