@@ -1,3 +1,4 @@
+import { paymentLabel } from '@/domain/paymentLabels';
 import { useState, useEffect } from 'react';
 import { Navigate } from 'react-router-dom';
 import {
@@ -34,6 +35,10 @@ const sections = {
 };
 const labels: Record<string, string> = {
   paying: 'OTECs pagando',
+  payers: 'RUTs facturados vigentes',
+  billing_rut: 'RUT de facturación',
+  initiated_by: 'Contratado por',
+  created: 'Inicio de contratación',
   mrr: 'Ingreso mensual (UF)',
   trials: 'En prueba',
   users: 'Usuarios',
@@ -81,7 +86,7 @@ function display(value: string | boolean | null) {
   if (typeof value === 'boolean') return value ? 'Suspendido' : 'Sin suspensión';
   if (typeof value === 'string' && /^\d{4}-\d\d-\d\dT/.test(value))
     return new Date(value).toLocaleString('es-CL');
-  return value || '—';
+  return value ?? '—';
 }
 export function Platform() {
   const { isLoading, user } = useAuth();
@@ -190,7 +195,11 @@ export function Platform() {
                   {report.rows.map((row, i) => (
                     <TableRow key={i}>
                       {keys.map((k) => (
-                        <TableCell key={k}>{display(row[k])}</TableCell>
+                        <TableCell key={k}>
+                          {['role', 'state', 'status'].includes(k) && row[k]
+                            ? paymentLabel(String(row[k]))
+                            : display(row[k])}
+                        </TableCell>
                       ))}
                       <TableCell>
                         {section === 'memberships' &&

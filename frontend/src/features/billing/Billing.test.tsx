@@ -165,3 +165,29 @@ describe('Module 6: Plan & Billing UI', () => {
     expect(await screen.findByText(/Tu prueba gratuita finalizó/i)).toBeInTheDocument();
   });
 });
+
+it('distinguishes an authorized contract from a rejected installment', async () => {
+  vi.mocked(api.getSubscription).mockResolvedValue({
+    ...TRIAL_SUBSCRIPTION,
+    recurring: {
+      provider_id: '123',
+      state: 'authorized',
+      amount: 60000,
+      next_charge: null,
+      link: null,
+      charges: [
+        {
+          payment: '1234',
+          status: 'rejected',
+          amount: 60000,
+          due: '2026-09-01T15:00:00Z',
+          paid: null,
+          folio: null,
+        },
+      ],
+    },
+  });
+  renderWithProviders(<SubscriptionPage />);
+  expect(await screen.findByText(/Cobro rechazado/)).toBeVisible();
+  expect(screen.getByText(/Renovación autorizada/)).toBeVisible();
+});

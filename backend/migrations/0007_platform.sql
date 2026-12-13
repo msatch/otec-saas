@@ -169,7 +169,9 @@ BEGIN
  IF NOT EXISTS(SELECT FROM control.operators WHERE uid=u) THEN RAISE EXCEPTION 'forbidden'; END IF;
  WITH paid AS (SELECT DISTINCT ON(k.org) k.org,k.plan,k.state FROM platform.contracts k JOIN platform.charges x ON x.contract=k.id
  WHERE x.status='approved' AND x.due<=now() AND x.due+interval '1 month'>now() ORDER BY k.org,x.due DESC)
- SELECT jsonb_build_object('paying',count(*),'mrr',coalesce(sum(CASE WHEN state='cancelled' THEN 0 WHEN plan='base' THEN 1.5 ELSE 3 END),0),
+ SELECT jsonb_build_object('paying',count(*),
+ 'payers',(SELECT count(DISTINCT coalesce(o.billing_rut,o.rut)) FROM paid p JOIN public.organizations o ON o.id=p.org),
+ 'mrr',coalesce(sum(CASE WHEN state='cancelled' THEN 0 WHEN plan='base' THEN 1.5 ELSE 3 END),0),
  'trials',(SELECT count(*) FROM public.organizations WHERE plan_status='trialing' AND trial_ends_at>now()),
  'users',(SELECT count(*) FROM public.users),
  'collected',(SELECT coalesce(sum(amount-refunded),0) FROM platform.charges WHERE status='approved' AND paid>=date_trunc('month',now() AT TIME ZONE 'America/Santiago') AT TIME ZONE 'America/Santiago'),
@@ -189,10 +191,10 @@ BEGIN
  (SELECT string_agg(m.email||' ('||m.role||')',', ') FROM public.memberships m WHERE m.organization_id=o.id) members
  FROM public.organizations o LEFT JOIN platform.blocks b ON b.target=o.id WHERE concat_ws(' ',o.rut,o.legal_name,o.billing_email) ILIKE '%'||q||'%' ORDER BY o.created_at DESC,o.id LIMIT 50 OFFSET skip)t;
  ELSIF section='payments' THEN
- SELECT jsonb_agg(t) INTO rows FROM (SELECT o.legal_name,o.rut,k.plan,k.state,k.provider_id,k.next_charge,x.invoice,x.payment,x.status,x.amount,x.due,x.paid,x.attempts,x.detail,x.refunded,
+ SELECT jsonb_agg(t) INTO rows FROM (SELECT o.legal_name,o.rut,coalesce(o.billing_rut,o.rut) billing_rut,o.billing_email,(SELECT email FROM public.users WHERE id=k.actor) initiated_by,k.created,k.plan,k.state,k.provider_id,k.next_charge,x.invoice,x.payment,x.status,x.amount,x.due,x.paid,x.attempts,x.detail,x.refunded,
  (SELECT folio FROM platform.documents WHERE invoice=x.invoice) folio,
  (SELECT string_agg(topic,', ') FROM platform.jobs WHERE resource=x.invoice AND topic LIKE 'dte.%') tax
- FROM platform.contracts k JOIN public.organizations o ON o.id=k.org LEFT JOIN platform.charges x ON x.contract=k.id WHERE concat_ws(' ',o.legal_name,o.rut,k.provider_id,x.payment,x.status) ILIKE '%'||q||'%' ORDER BY k.created DESC,x.due DESC,k.id LIMIT 50 OFFSET skip)t;
+ FROM platform.contracts k JOIN public.organizations o ON o.id=k.org LEFT JOIN platform.charges x ON x.contract=k.id WHERE concat_ws(' ',o.legal_name,o.rut,o.billing_rut,o.billing_email,k.provider_id,x.payment,x.status) ILIKE '%'||q||'%' ORDER BY k.created DESC,x.due DESC,k.id LIMIT 50 OFFSET skip)t;
  ELSE
  SELECT jsonb_agg(t) INTO rows FROM (SELECT at,actor,org,action,details::text FROM platform.history ORDER BY id DESC LIMIT 50 OFFSET skip)t;
  END IF;

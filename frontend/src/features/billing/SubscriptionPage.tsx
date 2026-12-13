@@ -1,3 +1,4 @@
+import { paymentLabel } from '@/domain/paymentLabels';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -218,7 +219,8 @@ export function SubscriptionPage() {
           <Stack spacing={2}>
             <Typography variant="h6">Cobro automático · Mercado Pago</Typography>
             <Typography>
-              {recurring.state} · {recurring.amount.toLocaleString('es-CL')} CLP al mes{' '}
+              {paymentLabel(recurring.state)} · {recurring.amount.toLocaleString('es-CL')} CLP al
+              mes{' '}
               {recurring.next_charge && recurring.state !== 'cancelled'
                 ? '· Próximo cobro ' + new Date(recurring.next_charge).toLocaleDateString('es-CL')
                 : ''}
@@ -254,9 +256,14 @@ export function SubscriptionPage() {
               </Alert>
             )}
             {recurring.charges.map((x) => (
-              <Typography key={x.due}>
+              <Typography key={x.payment ?? x.due}>
                 {new Date(x.due).toLocaleDateString('es-CL')} · {x.amount.toLocaleString('es-CL')}{' '}
-                CLP · {x.status} {x.folio ? '· DTE Nº ' + x.folio : ''}
+                CLP · {paymentLabel(x.status)}
+                {x.attempts ? ' · Reintentos: ' + x.attempts : ''}
+                {x.refunded
+                  ? ' · Devolución: ' + x.refunded.toLocaleString('es-CL') + ' CLP'
+                  : ''}{' '}
+                {x.folio ? '· DTE Nº ' + x.folio : ''}
               </Typography>
             ))}
           </Stack>

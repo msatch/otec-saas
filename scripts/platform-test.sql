@@ -33,6 +33,7 @@ begin
  perform platform.record_charge('abc','invoice','pay','approved',60000,now(),now(),now()-interval '1 day');
  if (select status from platform.charges where invoice='invoice')<>'refunded' then raise exception 'stale'; end if;
  perform platform.record_charge('abc','second','two','approved',60000,now(),now(),now());
+ if (control.dashboard(u,'payments','',0)::jsonb#>>'{metrics,payers}') is distinct from '1' then raise exception 'payers'; end if;
  if platform.claim_document('second') is null or platform.claim_document('second') is not null then raise exception 'duplicate document'; end if;
  update platform.contracts set state='authorized' where org=o;
  update organizations set current_period_end=now()-interval '6 days' where id=o;

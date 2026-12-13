@@ -1,3 +1,4 @@
+import { paymentLabel } from '@/domain/paymentLabels';
 import { Alert, Button } from '@mui/material';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { apiData } from '@/api/client';
@@ -33,7 +34,8 @@ export function Invitations() {
             </Button>
           }
         >
-          {i.name} · {i.role} · Vence el {new Date(i.until).toLocaleDateString('es-CL')}
+          {i.name} · {paymentLabel(i.role)} · Vence el{' '}
+          {new Date(i.until).toLocaleDateString('es-CL')}
         </Alert>
       ))}
     </>

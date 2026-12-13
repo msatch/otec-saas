@@ -944,6 +944,8 @@ export interface SubscriptionStatus {
     next_charge: string | null;
     link: string | null;
     charges: Array<{
+      attempts?: number;
+      refunded?: number;
       payment: string | null;
       status: string;
       amount: number;
