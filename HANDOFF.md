@@ -1,4 +1,4 @@
-# HANDOFF.md — OTEC Al Día (NCh 2728:2015 SaaS)
+# HANDOFF.md — DOCOTEC (NCh 2728:2015 SaaS · docotec.cl)
 
 > **Last updated:** 2026-12-13
 > **Repository:** `https://github.com/msatch/otec-saas` (branch `main`, protected branch with required PRs)
@@ -63,9 +63,11 @@
 
 ## 3. Immediate Next Steps for Next Session
 
-1. **Seed Production SSM Secrets & Wire Live Providers:**
-   - Run `scripts/seed-ssm.sh --stage prod --region us-west-2` (with `--force` where rotating placeholders) to populate `auth/jwt-secret`, `auth/jwt-issuer`, `auth/jwt-audience`, `billing/flow-api-key`, `billing/flow-secret-key`, `billing/mercado-pago-access-token`, and `billing/mercado-pago-webhook-secret`.
-   - Connect production IdP (or upgrade `domain/jwt.rs` to Cognito RS256 JWKS if using Cognito User Pools) and configure live Flow.cl & Mercado Pago webhook endpoints pointing to `https://<cloudfront-domain>/api/public/webhooks/{flow,mercado-pago}`.
+1. **Activate `docotec.cl` Custom Domain & Google OAuth (`DOCOTEC`):**
+   - Point `docotec.cl` nameservers in NIC.cl to Route 53 Hosted Zone `Z00530712869WM7KVE5T1` (`ns-36.awsdns-04.com`, `ns-698.awsdns-23.net`, `ns-1552.awsdns-02.co.uk`, `ns-1373.awsdns-43.org`).
+   - Set GitHub repo variables `CUSTOM_DOMAIN_NAME=docotec.cl` and `ROUTE53_HOSTED_ZONE_ID=Z00530712869WM7KVE5T1` so `deploy.yml` provisions `otec-aldia-prod-cert` (`us-east-1` ACM), CloudFront `docotec.cl` + `www.docotec.cl`, 301 canonical redirect from `*.cloudfront.net` and `www.docotec.cl` → `https://docotec.cl`, and Route 53 `A`/`AAAA` Alias records.
+   - Run `./scripts/setup-google-oauth.sh` to set Google Auth Platform Branding (`DOCOTEC`, `docotec.cl`) and Web Client Authorized JavaScript origins (`https://docotec.cl`, `http://localhost:5173`, `http://localhost`), store `/otec-aldia/prod/auth/google-client-id`, and reload `otec-aldia-prod-api`.
+   - Run `scripts/seed-ssm.sh --stage prod --region us-west-2` (with `--force` where rotating placeholders) for Flow.cl / Mercado Pago secrets and configure webhooks pointing to `https://docotec.cl/api/public/webhooks/{flow,mercado-pago}`.
 2. **Live Production E2E Smoke Test:**
    - Verify end-to-end against the deployed CloudFront URL: onboarding wizard, course run + participant import + diplomas, public portals (`/relator-upload`, `/encuesta`, `/reclamos`, `/verificar`, `/sala-auditoria`), consultant switcher (`/consultor`), `/autodiagnostico` + PDF download, and Pro `GET /api/v1/audit/export` ZIP download.
 3. **Optional Next-Phase Polish & GTM Launch:**

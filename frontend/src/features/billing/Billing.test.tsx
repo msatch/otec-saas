@@ -125,7 +125,7 @@ describe('Module 6: Plan & Billing UI', () => {
 
     // Open upgrade modal for Plan Pro
     fireEvent.click(screen.getByRole('button', { name: /Activar Plan Pro/i }));
-    expect(await screen.findByText(/Activar o Mejorar Plan Folio OTEC/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Activar o Mejorar Plan DOCOTEC/i)).toBeInTheDocument();
 
     // Select Mercado Pago gateway and submit
     fireEvent.click(screen.getByLabelText(/Mercado Pago Suscripciones/i));

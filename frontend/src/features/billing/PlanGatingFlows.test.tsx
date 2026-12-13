@@ -80,7 +80,7 @@ describe('Phase 6 Plan Gating on Diplomas, Audit Room & Annual ZIP Export', () =
     const issueBtn = await screen.findByRole('button', { name: /Emitir Diplomas/i });
     fireEvent.click(issueBtn);
 
-    expect(await screen.findByText(/Activar o Mejorar Plan Folio OTEC/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Activar o Mejorar Plan DOCOTEC/i)).toBeInTheDocument();
     expect(
       screen.getAllByText(/Tu prueba gratuita de 14 días ha finalizado\./i).length,
     ).toBeGreaterThan(0);
@@ -129,7 +129,7 @@ describe('Phase 6 Plan Gating on Diplomas, Audit Room & Annual ZIP Export', () =
     // Clicking annual ZIP export on Base plan opens Pro upgrade modal
     fireEvent.click(screen.getByRole('button', { name: /Exportar ZIP/i }));
 
-    expect(await screen.findByText(/Activar o Mejorar Plan Folio OTEC/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Activar o Mejorar Plan DOCOTEC/i)).toBeInTheDocument();
     expect(screen.getByText(/disponible en Plan OTEC Pro/i)).toBeInTheDocument();
   });
 

@@ -111,7 +111,7 @@ async fn checkout(
             })?
             .ok_or_else(|| ApiError::Validation("Completa los datos de facturación.".into()))?;
     let res=req.header("X-Idempotency-Key",k.to_string()).json(&json!({
- "reason":format!("OTEC Al Día • {}",tier.display_name()),"external_reference":k,"payer_email":mail,
+ "reason":format!("DOCOTEC • {}",tier.display_name()),"external_reference":k,"payer_email":mail,
  "auto_recurring":{"frequency":1,"frequency_type":"months","transaction_amount":amount,"currency_id":"CLP"},
  "back_url":format!("{}/suscripcion?checkout=pending",cfg.public_base_url.trim_end_matches('/')),"status":"pending"
  })).send().await.map_err(|_|ApiError::Unavailable)?;

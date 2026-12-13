@@ -64,6 +64,7 @@ export class BackendConstruct extends Construct {
         STAGE: config.stage,
         SSM_PREFIX: sp,
         RUST_LOG: config.isProd ? 'info' : 'debug',
+        ...(config.publicBaseUrl ? { PUBLIC_BASE_URL: config.publicBaseUrl } : {}),
       },
     });
 

@@ -1,7 +1,7 @@
 import type { SxProps, Theme } from '@mui/material/styles';
 
 /**
- * Folio OTEC Design Tokens
+ * DOCOTEC Design Tokens
  * Tinta (#102F38), Papel (#F7F4EC), Blanco (#FFFFFF), Petróleo (#125A65), y Cobre (#AE4C29).
  * Superficies planas, bordes de 1 px (#DBE0DB) y radios de 6 px.
  * Solo los menús y diálogos proyectan sombra (0 8px 24px rgb(16 47 56 / 12%)).

@@ -66,7 +66,7 @@ export function PublicShell() {
       >
         <Container maxWidth="lg">
           <Typography variant="caption" color="text.secondary">
-            Folio OTEC · Gestión de cursos y calidad para OTEC en Chile.
+            DOCOTEC · Gestión de cursos y calidad para OTEC en Chile.
           </Typography>
         </Container>
       </Box>

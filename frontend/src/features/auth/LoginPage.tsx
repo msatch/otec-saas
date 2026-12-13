@@ -158,7 +158,7 @@ export function LoginPage() {
               Cada curso deja su evidencia.
             </Typography>
             <Typography variant="subtitle1" color="text.primary" mt={1}>
-              Ingresar a Folio OTEC
+              Ingresar a DOCOTEC
             </Typography>
             <Typography variant="body2" color="text.secondary" mt={0.5}>
               Gestión de cursos y calidad para OTEC en Chile.

@@ -140,7 +140,7 @@ export function UpgradePlanDialog({
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>Activar o Mejorar Plan Folio OTEC</DialogTitle>
+      <DialogTitle>Activar o Mejorar Plan DOCOTEC</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2.5} sx={{ mt: 0.5 }}>
           {reasonMessage && <Alert severity="warning">{reasonMessage}</Alert>}

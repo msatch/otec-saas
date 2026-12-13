@@ -45,7 +45,7 @@ ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 STAGE=prod AWS_REGION="$AWS_REGION" node scripts/migrate.mjs
 ```
 
-4. In GitHub: set repo variables `AWS_DEPLOY_ROLE_ARN` (from stack output `DeployRoleArn`), `AWS_REGION` (default `us-west-2`), and `EXISTING_OIDC_PROVIDER_ARN`. Rotate `auth/jwt-*` and live Flow.cl / Mercado Pago secrets via `scripts/seed-ssm.{sh,ps1} --force`.
+4. In GitHub: set repo variables `AWS_DEPLOY_ROLE_ARN` (from stack output `DeployRoleArn`), `AWS_REGION` (default `us-west-2`), `EXISTING_OIDC_PROVIDER_ARN`, and (once `docotec.cl` nameservers point to Route 53) `CUSTOM_DOMAIN_NAME=docotec.cl` and `ROUTE53_HOSTED_ZONE_ID=Z00530712869WM7KVE5T1`. Run `./scripts/setup-google-oauth.sh` to wire Google OAuth Branding (`DOCOTEC`) + `https://docotec.cl` Web Client into SSM, and rotate `auth/jwt-*` and live Flow.cl / Mercado Pago secrets via `scripts/seed-ssm.{sh,ps1} --force`.
 
 ## 4. Delivery flow
 

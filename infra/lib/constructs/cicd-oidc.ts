@@ -53,7 +53,13 @@ export class CicdOidcConstruct extends Construct {
     }));
     this.deployRole.addToPolicy(new iam.PolicyStatement({
       actions: ['ssm:GetParameter', 'ssm:GetParameters', 'ssm:GetParametersByPath'],
-      resources: [arn('ssm', `parameter${sp}/*`), arn('ssm', 'parameter/cdk-bootstrap/*')],
+      resources: [
+        arn('ssm', `parameter${sp}/*`),
+        arn('ssm', 'parameter/cdk-bootstrap/*'),
+        arn('ssm', 'parameter/cdk/exports/*'),
+        `arn:${stack.partition}:ssm:us-east-1:${stack.account}:parameter/cdk-bootstrap/*`,
+        `arn:${stack.partition}:ssm:us-east-1:${stack.account}:parameter/cdk/exports/*`,
+      ],
     }));
     this.deployRole.addToPolicy(new iam.PolicyStatement({
       actions: ['kms:Decrypt'],
@@ -67,6 +73,8 @@ export class CicdOidcConstruct extends Construct {
       resources: [
         arn('cloudformation', `stack/${prefix(config.stage)}*/*`),
         arn('cloudformation', 'stack/CDKToolkit/*'),
+        `arn:${stack.partition}:cloudformation:us-east-1:${stack.account}:stack/${prefix(config.stage)}*/*`,
+        `arn:${stack.partition}:cloudformation:us-east-1:${stack.account}:stack/CDKToolkit/*`,
       ],
     }));
 
