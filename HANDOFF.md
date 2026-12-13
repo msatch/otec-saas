@@ -35,7 +35,7 @@
   - Extended `GET /api/v1/organizations` (`role`, `plan`, `plan_status`, `brand_name`) and added `GET /api/v1/consultant/organizations` (strictly `memberships.role = 'consultant'`, per-org isolated RLS transactions, sorted by lowest readiness score first).
   - Frontend `TenantContext` (`X-Organization-Id` + `localStorage` + React Query invalidation), live `AppShell` OTEC switcher, and `/consultor` dashboard with 1-click **"Entrar a OTEC"**.
 - **Public Lead Magnet (`/autodiagnostico`):**
-  - *"Autodiagnóstico NCh 2728: ¿Tu OTEC pasa la auditoría de seguimiento hoy?"* — canonical 15-question bank (Clauses 4–10, weight 100), rate-limited/idempotent lead capture (`POST /api/public/self-assessment`), and pure-Rust deterministic `%PDF-1.4` gap-report download (`GET /api/public/self-assessment/{report_token}/report.pdf`).
+  - *"Autodiagnóstico NCh 2728: ¿Qué respaldos necesitas revisar?"* — canonical 15-question bank (Clauses 4–10, weight 100), rate-limited/idempotent lead capture (`POST /api/public/self-assessment`), and pure-Rust deterministic `%PDF-1.4` gap-report download (`GET /api/public/self-assessment/{report_token}/report.pdf`).
 
 ### V1 P0+P1 Hardening Pass
 - **Backend↔Frontend DTO Alignment (Phases 1–5):** Aligned `POST /api/v1/evidence/presign` (`{module, entity_id, filename, content_type, operation}` with path-traversal guards & RBAC), Courses (`course_run`, `participants`, `skipped`, `passed_count`, `survey_response_count`), KPIs (`KpiSummary.kpis`, `LowScoreAlert.starts_on`), Surveys (`submitted`, `overall_score`, `expires_at`, `otec_legal_name`), and Readiness (`year`, `clauses[].traffic_light`, read-through DynamoDB `ReadinessCache`, removed dead `ReadinessService`/`CourseService` stubs).

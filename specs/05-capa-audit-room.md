@@ -39,6 +39,8 @@ Strict state machine for `non_conformities`:
 - Returns `days_until_audit` (from `organizations.next_audit_date`), per-clause status array, and clickable `gaps[]`: `{ "clause", "severity": "high"|"medium", "message", "action_route" }`.
 
 ### 1.5 Read-Only PIN-Protected **"Sala de Auditoría"**
+The public Clause 8 tab distinguishes executions by date and client. *Revisar respaldos* shows all six checks and aggregate counts as of PIN entry. It does not open files, identify participants or link to internal actions. Reopening the room with the PIN loads fresh evidence. Changing the token resets the view. The client hides the room at expiry and rechecks metadata every minute while visible and on focus. Server access checks still apply to every metadata request and unlock.
+
 - `POST /api/v1/audit-room`: Body `{ "auditor_label", "cycle_year", "expires_in_days": 14, "pin": "123456" }` (6-digit PIN).
   - Generates 256-bit random token, hashes PIN with Argon2id, stores metadata in `audit_rooms` + `TOKEN#<sha256>` in DynamoDB (`kind = "audit_room"`, `pin_hash`, `expires_at`).
   - Appends `audit_event` (`action = "audit_room_created"`, `clause = 9`).

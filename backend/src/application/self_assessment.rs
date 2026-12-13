@@ -1,5 +1,5 @@
 //! Application service for Phase 6 Public Lead Magnet:
-//! "Autodiagnóstico NCh 2728: ¿Tu OTEC pasa la auditoría de seguimiento hoy?".
+//! "Autodiagnóstico NCh 2728: ¿Qué respaldos necesitas revisar?".
 
 use std::sync::Arc;
 

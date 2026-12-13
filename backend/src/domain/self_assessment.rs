@@ -1,5 +1,5 @@
 //! Pure deterministic 15-question NCh 2728:2015 self-assessment bank & scorer
-//! for the public lead magnet: "Autodiagnóstico NCh 2728: ¿Tu OTEC pasa la auditoría de seguimiento hoy?".
+//! for the public lead magnet: "Autodiagnóstico NCh 2728: ¿Qué respaldos necesitas revisar?".
 
 use std::collections::HashMap;
 
@@ -183,16 +183,19 @@ pub fn question_catalog() -> SelfAssessmentCatalog {
 
 pub fn traffic_light_and_label(score: u8) -> (&'static str, &'static str) {
     if score >= 85 {
-        ("verde", "Listo para Auditoría de Seguimiento")
+        (
+            "verde",
+            "Avance alto declarado. Verifica los respaldos de cada respuesta.",
+        )
     } else if score >= 60 {
         (
             "amarillo",
-            "Riesgo Moderado — Brechas por cerrar antes de auditoría",
+            "Avance parcial declarado. Prioriza las brechas pendientes.",
         )
     } else {
         (
             "rojo",
-            "Alto Riesgo de No Conformidad Mayor — Acción inmediata",
+            "Avance bajo declarado. Revisa primero las brechas de prioridad alta.",
         )
     }
 }
@@ -315,6 +318,22 @@ mod tests {
             .iter()
             .map(|q| (q.id.to_owned(), val.to_owned()))
             .collect()
+    }
+
+    #[test]
+    fn self_reported_answers_do_not_predict_certification() {
+        for score in [0, 59, 60, 84, 85, 100] {
+            let (light, label) = traffic_light_and_label(score);
+            assert_eq!(
+                light,
+                match score {
+                    0..=59 => "rojo",
+                    60..=84 => "amarillo",
+                    _ => "verde",
+                }
+            );
+            assert!(label.contains("declarad"), "{label}");
+        }
     }
 
     #[test]

@@ -33,9 +33,22 @@ describe('AuditRoomPage (Public Zero-Login)', () => {
       otec_legal_name: 'OTEC Norte SpA',
       cycle_year: 2026,
       auditor_label: 'Auditoría Seguimiento SGS',
-      expires_at: '2026-05-01T00:00:00Z',
+      expires_at: new Date(Date.now() + 60000).toISOString(),
       pin_required: true,
     });
+  });
+
+  it('hides access when room metadata has already expired', async () => {
+    vi.mocked(api.publicGetAuditRoom).mockResolvedValueOnce({
+      otec_legal_name: 'Expired',
+      cycle_year: 2026,
+      auditor_label: 'Expired',
+      expires_at: new Date(Date.now() - 1000).toISOString(),
+      pin_required: true,
+    });
+    renderAuditRoom();
+    expect(await screen.findByText(/ha expirado/)).toBeVisible();
+    expect(screen.queryByLabelText(/PIN de acceso/)).toBeNull();
   });
 
   it('shows clear 403 INVALID_PIN and 429 RATE_LIMITED errors', async () => {

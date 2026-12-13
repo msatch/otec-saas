@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api } from '@/api/endpoints';
+import { ApiError } from '@/api/client';
 import { ModoAuditoriaPage } from '../audit-room/ModoAuditoriaPage';
 import { CoursesPage } from './CoursesPage';
 import { CourseRunDetailPage } from './CourseRunDetailPage';
@@ -159,6 +160,39 @@ describe('Carpeta del Curso', () => {
       await screen.findByText(/Ningún diploma corresponde a una aprobación registrada/),
     ).toBeVisible();
   });
+  it('assigns a habilitado from this OTEC and waits for the updated folder', async () => {
+    vi.mocked(api.getCourseRun).mockResolvedValue({
+      ...open,
+      checklist: { ...open.checklist, relator_habilitado: false },
+    });
+    const relator = {
+      id: 'r1',
+      full_name: 'Paz Soto',
+      rut: '11.111.111-1',
+      specialties: [],
+      status: 'habilitado' as const,
+    };
+    vi.mocked(api.listRelators).mockResolvedValue({
+      ...empty,
+      data: [
+        relator,
+        { ...relator, id: 'r2', full_name: 'Otra persona', status: 'docs_pendientes' },
+      ],
+    });
+    show();
+    fireEvent.click(await screen.findByText('Revisar Relator'));
+    const select = await screen.findByRole('combobox', { name: /Relator habilitado/ });
+    await screen.findByRole('option', { name: /Paz Soto/ });
+    expect(screen.queryByRole('option', { name: /Otra persona/ })).toBeNull();
+    fireEvent.change(select, { target: { value: 'r1' } });
+    vi.mocked(api.getCourseRun).mockResolvedValue({ ...open, relator });
+    fireEvent.click(screen.getByText('Asignar Relator'));
+    await waitFor(() =>
+      expect(api.updateCourseRun).toHaveBeenCalledWith('one', { relator_id: 'r1' }),
+    );
+    await waitFor(() => expect(screen.queryByText('Revisar Relator')).toBeNull());
+    expect(screen.getByText('Relator: Paz Soto')).toBeVisible();
+  });
   it('keeps consultant access read-only', async () => {
     tenant.activeOrganization.role = 'consultant';
     show();
@@ -259,7 +293,7 @@ describe('Carpeta del Curso', () => {
       otec_legal_name: 'OTEC',
       cycle_year: 2026,
       auditor_label: 'Test',
-      expires_at: '2027-01-01',
+      expires_at: new Date(Date.now() + 60000).toISOString(),
       pin_required: true,
     });
     vi.mocked(api.publicUnlockAuditRoom).mockResolvedValue({
@@ -282,6 +316,17 @@ describe('Carpeta del Curso', () => {
     fireEvent.click(await screen.findByRole('tab', { name: /Carpetas de Cursos/ }));
     expect(await screen.findByText('Excel')).toBeVisible();
     expect(screen.getByText('5/6')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: /Revisar respaldos de Excel/ }));
+    expect(await screen.findByText('Respuestas de participantes: 0')).toBeVisible();
+    expect(screen.getByText('Diplomas emitidos: 1')).toBeVisible();
+    expect(screen.getByText('Notas registradas en la nómina')).toBeVisible();
+    expect(screen.queryByText('Emitir Diplomas')).toBeNull();
     expect(screen.queryByRole('link', { name: /Excel/ })).toBeNull();
+    vi.mocked(api.publicGetAuditRoom).mockRejectedValueOnce(
+      new ApiError(410, 'TOKEN_EXPIRED', 'Revocada'),
+    );
+    fireEvent(window, new Event('visibilitychange'));
+    expect(await screen.findByText(/ha expirado/)).toBeVisible();
+    expect(screen.queryByText('Diplomas emitidos: 1')).toBeNull();
   });
 });

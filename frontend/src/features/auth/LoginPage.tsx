@@ -154,7 +154,7 @@ export function LoginPage() {
               Ingresar a Folio OTEC
             </Typography>
             <Typography variant="body2" color="text.secondary" mt={0.5}>
-              Gestión de cursos y calidad para OTEC en Chile.
+              Encuentra qué falta en cada Carpeta del Curso y revisa los respaldos antes de tu Auditoría de Seguimiento.
             </Typography>
           </Box>
 

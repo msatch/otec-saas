@@ -430,7 +430,7 @@ Query params: `year?`, `search?`, `traffic_light?`, `limit?`, `offset?`.
 
 ---
 
-## 6. Feature 3 — Free Public Lead Magnet: *"Autodiagnóstico NCh 2728: ¿Tu OTEC pasa la auditoría de seguimiento hoy?"*
+## 6. Feature 3 — Free Public Lead Magnet: *"Autodiagnóstico NCh 2728: ¿Qué respaldos necesitas revisar?"*
 
 ### 6.1 Canonical 15-Question Bank (Clauses 4–10, Total Weight = 100 pts)
 Pure deterministic catalog in `backend/src/domain/self_assessment.rs` (and mirrored/fetched in frontend):
@@ -456,12 +456,13 @@ Each question accepts `answer`: `"si"` (100% of `weight`), `"parcial"` (`floor(w
 | `q15` | 10 | 8 | ¿Tus No Conformidades incluyen análisis de causa raíz (ej. 5 Porqués), plan de acción y Verificación de Eficacia a 30–60 días? | Adoptar el ciclo CAPA de 4 pasos (Hallazgo -> 5 Porqués -> Plan -> Verificación de Eficacia 30–60 días). |
 
 ### 6.2 Deterministic Scorer Rules
+The public result and its PDF describe self-reported progress. They cannot verify evidence, predict an audit result or certify compliance. Keep this guidance separate from the workspace readiness score.
 - `total_score = sum(question_points)` (`0..=100`).
 - `clause_scores`: aggregated per Clause `4..=10` with `{ "clause", "title", "score", "max_score", "pct", "status" }`.
 - `traffic_light`:
-  - `verde` (`>= 85`): `"Listo para Auditoría de Seguimiento"`
-  - `amarillo` (`60..=84`): `"Riesgo Moderado — Brechas por cerrar antes de auditoría"`
-  - `rojo` (`< 60`): `"Alto Riesgo de No Conformidad Mayor — Acción inmediata"`
+  - `verde` (`>= 85`): `"Avance alto declarado. Verifica los respaldos de cada respuesta."`
+  - `amarillo` (`60..=84`): `"Avance parcial declarado. Prioriza las brechas pendientes."`
+  - `rojo` (`< 60`): `"Avance bajo declarado. Revisa primero las brechas de prioridad alta."`
 - `gaps`: every question answered `"no"` (`severity = "high"`) or `"parcial"` (`severity = "medium"`), sorted by `severity` (`high` first) then `weight` descending.
 
 ### 6.3 Deterministic Gap-Report PDF (`GET /api/public/self-assessment/{report_token}/report.pdf`)
@@ -542,7 +543,7 @@ Public, rate-limited (`10 req / 15 min` per IP → `429 RATE_LIMITED`), idempote
       "rut": "76.123.456-K",
       "total_score": 47,
       "traffic_light": "rojo",
-      "risk_label": "Alto Riesgo de No Conformidad Mayor — Acción inmediata",
+      "risk_label": "Avance bajo declarado. Revisa primero las brechas de prioridad alta.",
       "clause_scores": [
         {
           "clause": 4,
@@ -610,7 +611,7 @@ Public, rate-limited (`10 req / 15 min` per IP → `429 RATE_LIMITED`), idempote
   - Dense operational table designed for 10–30 OTECs: OTEC (Nombre + RUT), Plan, Próxima Auditoría (con cuenta regresiva), **Semáforo NCh 2728** (`score%` + chip), Alertas clave (brechas, CAPAs vencidas, relatores pendientes, carpetas incompletas), and 1-click **"Entrar a OTEC"** button that switches `X-Organization-Id` and navigates to `/`.
 
 ### 8.3 Public Lead Magnet (`/autodiagnostico`, under `PublicShell`)
-- **Title:** *"Autodiagnóstico NCh 2728: ¿Tu OTEC pasa la auditoría de seguimiento hoy?"*
+- **Title:** *"Autodiagnóstico NCh 2728: ¿Qué respaldos necesitas revisar?"*
 - **Step 1 — Interactive 15-Question Assessment:** Grouped cleanly by Clauses 4–10 with progress bar (`X/15 respondidas`) and 3 clear options per question: **Sí, al día** (`si`), **Parcial / Desactualizado** (`parcial`), **No tenemos** (`no`).
 - **Step 2 — Lead Capture Form:** OTEC name, Chilean RUT (live modulo-11 validation via `src/domain/rut.ts`), contact name, work email, optional phone/WhatsApp, and modalities checkboxes (`Presencial`, `Sincrónico`, `E-learning`).
 - **Step 3 — Instant Score & Gap Report:**

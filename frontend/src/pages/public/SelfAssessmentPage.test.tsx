@@ -44,7 +44,7 @@ describe('Module 6: Public Lead Magnet (/autodiagnostico)', () => {
       rut: '76.123.456-0',
       total_score: 68,
       traffic_light: 'amarillo',
-      risk_label: 'Riesgo Moderado — Brechas por cerrar antes de auditoría',
+      risk_label: 'Avance parcial declarado. Prioriza las brechas pendientes.',
       clause_scores: [
         {
           clause: 4,
@@ -82,7 +82,7 @@ describe('Module 6: Public Lead Magnet (/autodiagnostico)', () => {
 
     expect(
       await screen.findByText(
-        /Autodiagnóstico NCh 2728: ¿Tu OTEC pasa la auditoría de seguimiento hoy\?/i,
+        /Autodiagnóstico NCh 2728: ¿Qué respaldos necesitas revisar\?/i,
       ),
     ).toBeInTheDocument();
 
@@ -127,9 +127,10 @@ describe('Module 6: Public Lead Magnet (/autodiagnostico)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Obtener puntaje e informe PDF/i }));
 
     // Step 3: Score, breakdown, gaps, and PDF button
+    expect(screen.getByText(/se basa en tus respuestas/i)).toBeVisible();
     expect(await screen.findByText(/Semáforo NCh 2728: 68%/i)).toBeInTheDocument();
     expect(
-      screen.getByText(/Riesgo Moderado — Brechas por cerrar antes de auditoría/i),
+      screen.getByText(/Avance parcial declarado. Prioriza las brechas pendientes./i),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/Completar las carpetas de relatores/i),

@@ -253,7 +253,10 @@ impl CourseOpsRepository for PgCourseOpsRepository {
                      (organization_id, course_id, relator_id, client_company, otic_name, \
                       starts_on, ends_on, unlock_diploma_on_survey, survey_token_hash, \
                       client_survey_token_hash) \
-                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) \
+                     SELECT $1, c.id, $3, $4, $5, $6, $7, $8, $9, $10 \
+                     FROM courses c WHERE c.id = $2 AND c.organization_id = $1 \
+                       AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM relators r \
+                            WHERE r.id = $3 AND r.organization_id = $1)) \
                      RETURNING id",
                 )
                 .bind(org_id)
@@ -330,7 +333,10 @@ impl CourseOpsRepository for PgCourseOpsRepository {
                         unlock_diploma_on_survey = COALESCE($10, unlock_diploma_on_survey), \
                         status = COALESCE($11, status), \
                         updated_at = now() \
-                     WHERE id = $1 AND organization_id = $2",
+                     WHERE id = $1 AND organization_id = $2 \
+                       AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM relators r \
+                            WHERE r.id = $3 AND r.organization_id = $2)) \
+                     RETURNING id",
                 )
                 .bind(run_id)
                 .bind(org_id)
@@ -343,7 +349,7 @@ impl CourseOpsRepository for PgCourseOpsRepository {
                 .bind(&input.grades_key)
                 .bind(input.unlock_diploma_on_survey)
                 .bind(&input.status)
-                .execute(&mut *conn)
+                .fetch_one(&mut *conn)
                 .await
                 .map_err(db_err)?;
 

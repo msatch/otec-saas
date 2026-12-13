@@ -542,7 +542,8 @@ mod tests {
             user_id: Uuid::new_v4(),
             role: Role::Consultant,
         };
-        for org in [ctx.organization_id, Uuid::new_v4()] {
+        let other = Uuid::new_v4();
+        for org in [ctx.organization_id, other] {
             let mut tx = seed.begin().await.unwrap();
             sqlx::query("SELECT set_config('app.current_organization_id',$1,true)")
                 .bind(org.to_string())
@@ -617,6 +618,66 @@ mod tests {
                 Err(PortError::TokenExpired)
             ));
         }
+        let foreign_relator: Uuid =
+            sqlx::query_scalar("SELECT id FROM relators WHERE organization_id=$1")
+                .bind(other)
+                .fetch_one(&seed)
+                .await
+                .unwrap();
+        let run = &bundle.course_runs[0].course_run;
+        let assignment =
+            serde_json::from_value(serde_json::json!({"relator_id":foreign_relator})).unwrap();
+        let editor = TenantContext {
+            role: Role::Owner,
+            ..ctx.clone()
+        };
+        assert!(matches!(
+            ops.update_run(&editor, run.id, &assignment).await,
+            Err(PortError::NotFound)
+        ));
+        assert_eq!(
+            ops.get_run(&ctx, run.id).await.unwrap().relator_id,
+            run.relator_id
+        );
+        let foreign_course: Uuid =
+            sqlx::query_scalar("SELECT id FROM courses WHERE organization_id=$1")
+                .bind(other)
+                .fetch_one(&seed)
+                .await
+                .unwrap();
+        let new_run = |course_id: Uuid, relator_id: Option<Uuid>| {
+            serde_json::from_value(serde_json::json!({
+                "course_id":course_id,"relator_id":relator_id,"starts_on":"2027-01-01"
+            }))
+            .unwrap()
+        };
+        for invalid in [
+            new_run(run.course_id, Some(foreign_relator)),
+            new_run(foreign_course, None),
+        ] {
+            assert!(matches!(
+                ops.create_run(&editor, &invalid, "participant", "client")
+                    .await,
+                Err(PortError::NotFound)
+            ));
+        }
+        let created = ops
+            .create_run(
+                &editor,
+                &new_run(run.course_id, run.relator_id),
+                &Uuid::new_v4().to_string(),
+                &Uuid::new_v4().to_string(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(created.relator_id, run.relator_id);
+        assert_eq!(
+            repo.load_readiness_input(&ctx, 2027)
+                .await
+                .unwrap()
+                .total_course_runs,
+            1
+        );
         for detail in bundle.course_runs {
             let run = ops.get_run(&ctx, detail.course_run.id).await.unwrap();
             let people = ops.list_participants(&ctx, run.id).await.unwrap();

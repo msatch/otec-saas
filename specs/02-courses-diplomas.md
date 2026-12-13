@@ -43,6 +43,8 @@ The run list, readiness, audit room and closed-course KPI share these six rules.
 
 Use `GET /api/v1/course-runs?year=2026&incomplete=true` for a Clause 8 gap. The pending filter requires a four-digit start year. False or omitted includes both complete and incomplete folders. Each list row contains its checklist. Within the selected year, status and search, `meta.cycle_total` counts all runs and `meta.complete` counts complete folders. `meta.total` counts matches after applying the pending filter and before limit and offset.
 
+When creating a run, resolve the course and any assigned Relator in the current OTEC. A foreign course at creation or a foreign Relator at creation or update returns 404 without writing changes. In a pending folder, writers can use *Revisar Relator* to choose a habilitado from the active OTEC. Refresh the server checklist on save. Keep pending-document warnings for existing assignments.
+
 Follow a gap to the filtered list and retain the query on the return trip. Open pending checks beside the relevant upload, survey or review action. For incomplete evidence the coordinator can review or confirm closure. Closure records the existing event independently of checklist progress. Consultants may inspect the folder without changing it.
 
 ### 1.5 1-Click Branded Diploma Issuance & Public Verification
