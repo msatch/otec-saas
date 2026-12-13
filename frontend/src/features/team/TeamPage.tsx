@@ -348,7 +348,7 @@ export function TeamPage() {
           <DialogContent>
             <Stack spacing={2} pt={1}>
               <Typography variant="body2" color="text.secondary">
-                Si la persona ya tiene cuenta en Folio OTEC, accederá de inmediato. Si no, se
+                Si la persona ya tiene cuenta en DOCOTEC, accederá de inmediato. Si no, se
                 vinculará automáticamente al ingresar con Google usando este correo.
               </Typography>
               <TextField

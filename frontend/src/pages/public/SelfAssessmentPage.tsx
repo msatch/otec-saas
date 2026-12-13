@@ -540,7 +540,7 @@ export function SelfAssessmentPage() {
                     to="/onboarding"
                     endIcon={<ArrowForwardIcon />}
                   >
-                    Probar Folio OTEC gratis por 14 días (2 cursos)
+                    Probar DOCOTEC gratis por 14 días (2 cursos)
                   </Button>
                 </Stack>
               </Stack>

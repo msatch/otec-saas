@@ -52,7 +52,7 @@ async fn panel(
                 return Err(ApiError::Forbidden);
             }
             let (opts, state) = wa
-                .start_passkey_registration(uid, "Administrador", "OTEC Al Día", None)
+                .start_passkey_registration(uid, "Administrador", "DOCOTEC", None)
                 .map_err(denied)?;
             (json!(opts), json!(state))
         };

@@ -297,7 +297,7 @@ mod tests {
     fn test_config() -> AppConfig {
         AppConfig {
             environment: "prod".to_owned(),
-            cors_allowed_origins: vec!["https://app.otecaldia.cl".to_owned()],
+            cors_allowed_origins: vec!["https://docotec.cl".to_owned()],
             db_host: "localhost".to_owned(),
             db_port: 5432,
             db_name: "otec_aldia".to_owned(),
@@ -318,7 +318,7 @@ mod tests {
             mercado_pago_access_token: String::new(),
             mercado_pago_webhook_secret: String::new(),
             billing_uf_clp_rate: 38_500,
-            public_base_url: "https://app.otecaldia.cl".to_owned(),
+            public_base_url: "https://docotec.cl".to_owned(),
         }
     }
 
@@ -350,7 +350,7 @@ mod tests {
         let (parts_ok, _) = Request::builder()
             .method(Method::POST)
             .uri("/api/v1/courses")
-            .header("origin", "https://app.otecaldia.cl")
+            .header("origin", "https://docotec.cl")
             .header("x-requested-with", "XMLHttpRequest")
             .body(())
             .unwrap()

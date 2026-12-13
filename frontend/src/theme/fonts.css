@@ -116,7 +116,7 @@
 
 :root {
   color-scheme: light;
-  /* Folio OTEC canonical brand tokens */
+  /* DOCOTEC canonical brand tokens */
   --ink: #102F38;
   --secondary-text: #50646A;
   --primary: #125A65;
@@ -134,7 +134,7 @@
   --radius: 6px;
   --overlay-shadow: 0 8px 24px rgb(16 47 56 / 12%);
 
-  /* Legacy aliases mapped to Folio OTEC tokens */
+  /* Legacy aliases mapped to DOCOTEC tokens */
   --otec-canvas: var(--canvas);
   --otec-surface: var(--surface);
   --otec-surface-subtle: #F1EFE6;

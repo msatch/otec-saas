@@ -140,7 +140,7 @@ export function Platform() {
   return (
     <Container maxWidth="xl">
       <Stack spacing={3} py={5}>
-        <Typography variant="overline">OTEC Al Día · Acceso restringido</Typography>
+        <Typography variant="overline">DOCOTEC · Acceso restringido</Typography>
         <Typography variant="h4">Administración de plataforma</Typography>
         {error && <Alert severity="error">{error}</Alert>}
         {!report ? (

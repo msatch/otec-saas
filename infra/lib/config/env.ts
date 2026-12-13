@@ -17,6 +17,10 @@ export interface EnvConfig {
   lambdaAssetPath: string;
   corsAllowedOrigins: string[];
   publicBaseUrl?: string;
+  /** Canonical custom apex domain hosted in Route 53 (e.g. `docotec.cl`). */
+  domainName?: string;
+  /** Route 53 Public Hosted Zone ID for `domainName` (avoids online CDK lookups in CI). */
+  hostedZoneId?: string;
 }
 
 export const PLACEHOLDER_LAMBDA = path.join(__dirname, '..', '..', 'placeholder-lambda');
@@ -38,8 +42,36 @@ export function loadConfig(node: Node): EnvConfig {
   const githubOidcSubs = oidcSubsRaw
     ? String(oidcSubsRaw).split(',')
     : [`repo:${githubRepo}:*`, 'repo:msatch@68572928/otec-saas@1491942463:*'];
+
+  const domainNameRaw = node.tryGetContext('domainName') ?? process.env.CUSTOM_DOMAIN_NAME;
+  const domainName = domainNameRaw ? String(domainNameRaw).trim().toLowerCase() : undefined;
+  const hostedZoneIdRaw = node.tryGetContext('hostedZoneId') ?? process.env.ROUTE53_HOSTED_ZONE_ID;
+  const hostedZoneId = hostedZoneIdRaw
+    ? String(hostedZoneIdRaw).trim().replace(/^\/hostedzone\//, '')
+    : undefined;
+  if (Boolean(domainName) !== Boolean(hostedZoneId)) {
+    throw new Error('domainName and hostedZoneId must be provided together');
+  }
+  if (domainName && !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domainName)) {
+    throw new Error(`Invalid domainName: ${domainName}`);
+  }
+
   const cors = node.tryGetContext('corsAllowedOrigins');
+  const defaultOrigins = domainName ? [`https://${domainName}`, 'http://localhost:5173'] : ['http://localhost:5173'];
+  const corsAllowedOrigins = cors
+    ? String(cors)
+        .split(',')
+        .map((o) => o.trim())
+        .filter(Boolean)
+    : defaultOrigins;
+
   const publicBaseUrlRaw = node.tryGetContext('publicBaseUrl');
+  const publicBaseUrl = publicBaseUrlRaw
+    ? String(publicBaseUrlRaw).trim().replace(/\/+$/, '')
+    : domainName
+      ? `https://${domainName}`
+      : undefined;
+
   return {
     stage,
     isProd: stage === 'prod',
@@ -52,8 +84,10 @@ export function loadConfig(node: Node): EnvConfig {
     githubRepo,
     githubOidcSubs,
     lambdaAssetPath,
-    corsAllowedOrigins: cors ? String(cors).split(',') : ['http://localhost:5173'],
-    publicBaseUrl: publicBaseUrlRaw ? String(publicBaseUrlRaw) : undefined,
+    corsAllowedOrigins,
+    publicBaseUrl,
+    domainName,
+    hostedZoneId,
   };
 }
 
@@ -67,4 +101,3 @@ function resolveLambda(requested: string, stage: string): string {
   }
   return PLACEHOLDER_LAMBDA;
 }
-

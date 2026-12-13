@@ -1,4 +1,4 @@
-# OTEC Al Día (NCh 2728 Workspace)
+# DOCOTEC (NCh 2728 Workspace · docotec.cl)
 
 Daily course operations and continuous **NCh 2728:2015** audit readiness for Chilean OTECs—turning every course run into timestamped, auditor-ready evidence automatically.
 
@@ -21,7 +21,7 @@ AWS CDK (TypeScript) · Rust Lambdalith (Axum, ARM64) · RDS PostgreSQL 16 (RLS)
 - **[AGENTS.md](AGENTS.md)** — Guardrails for coding agents.
 
 ## Quick start (local)
-`cp .env.example .env`, then see [Local development](docs/CICD_PLAN.md#7-local-development).
+`cp .env.example .env`, then see [Local development](docs/CICD_PLAN.md#7-local-development). To configure Google OAuth Branding (`DOCOTEC`) and Web Client origins (`https://docotec.cl`), run `./scripts/setup-google-oauth.sh`.
 
 ## Current Stage
 - [x] Product foundation (`FOUNDATION.md`) & SDD module contracts (`specs/00`–`06`)

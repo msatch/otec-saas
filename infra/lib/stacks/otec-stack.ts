@@ -1,4 +1,5 @@
 import * as cdk from 'aws-cdk-lib';
+import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import { Construct } from 'constructs';
 import { EnvConfig } from '../config/env';
 import { NetworkConstruct } from '../constructs/network';
@@ -10,9 +11,10 @@ import { NameTagAspect } from '../aspects/name-tag-aspect';
 
 export interface OtecStackProps extends cdk.StackProps {
   config: EnvConfig;
+  certificate?: acm.ICertificate;
 }
 
-/** Unified single CDK stack composing all OTEC Al Dia L3 constructs. */
+/** Unified single CDK stack composing all DOCOTEC L3 constructs. */
 export class OtecStack extends cdk.Stack {
   public readonly network: NetworkConstruct;
   public readonly data: DataConstruct;
@@ -22,7 +24,7 @@ export class OtecStack extends cdk.Stack {
 
   constructor(scope: Construct, id: string, props: OtecStackProps) {
     super(scope, id, props);
-    const { config } = props;
+    const { config, certificate } = props;
 
     this.network = new NetworkConstruct(this, 'Network', { config });
     this.data = new DataConstruct(this, 'Data', { config, vpc: this.network.vpc });
@@ -36,6 +38,7 @@ export class OtecStack extends cdk.Stack {
     this.frontend = new FrontendConstruct(this, 'Frontend', {
       config,
       httpApi: this.backend.httpApi,
+      certificate,
     });
     if (config.includeCicdOidc) {
       this.cicdOidc = new CicdOidcConstruct(this, 'CicdOidc', { config });

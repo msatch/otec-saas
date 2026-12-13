@@ -798,7 +798,7 @@ mod tests {
             mercado_pago_access_token: String::new(),
             mercado_pago_webhook_secret: "mp_secret_test".to_owned(),
             uf_clp_rate: 38_500,
-            public_base_url: "https://app.otecaldia.cl".to_owned(),
+            public_base_url: "https://docotec.cl".to_owned(),
         };
         (BillingService::new(repo, idem, audit.clone(), cfg), audit)
     }
@@ -900,7 +900,7 @@ mod tests {
                 CreateCheckoutInput {
                     plan: "pro".to_owned(),
                     provider: "mercado_pago".to_owned(),
-                    return_url: Some("https://app.otecaldia.cl/suscripcion".to_owned()),
+                    return_url: Some("https://docotec.cl/suscripcion".to_owned()),
                 },
             )
             .await

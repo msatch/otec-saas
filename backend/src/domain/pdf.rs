@@ -134,7 +134,7 @@ impl PageBuilder {
             "F1",
             8,
             "0.314 0.392 0.416",
-            "Folio OTEC - Informe de Autodiagnóstico NCh 2728:2015",
+            "DOCOTEC - Informe de Autodiagnóstico NCh 2728:2015",
         );
         self.draw_line(48, 808, 547, 808, "0.859 0.878 0.859");
     }
@@ -176,7 +176,7 @@ pub fn render_self_assessment_pdf(data: &SelfAssessmentPdfData<'_>) -> Vec<u8> {
         "F2",
         16,
         "0.969 0.957 0.925",
-        "Folio OTEC - Informe de Autodiagnóstico NCh 2728:2015",
+        "DOCOTEC - Informe de Autodiagnóstico NCh 2728:2015",
     );
     let date_str = data.generated_at.format("%d/%m/%Y %H:%M UTC").to_string();
     pb.draw_text(
@@ -360,7 +360,7 @@ pub fn render_self_assessment_pdf(data: &SelfAssessmentPdfData<'_>) -> Vec<u8> {
         "F2",
         10,
         "0.969 0.957 0.925",
-        "Cierra estas brechas hoy con Folio OTEC - Prueba Gratis 14 días (hasta 2 cursos completos)",
+        "Cierra estas brechas hoy con DOCOTEC - Prueba Gratis 14 días (hasta 2 cursos completos)",
     );
     pb.draw_text(
         62,
@@ -404,7 +404,7 @@ pub fn render_audit_export_summary_pdf(
         15,
         "0.969 0.957 0.925",
         &format!(
-            "Folio OTEC - Resumen Ejecutivo Evidencias NCh 2728:2015 ({})",
+            "DOCOTEC - Resumen Ejecutivo Evidencias NCh 2728:2015 ({})",
             report.year
         ),
     );

@@ -241,3 +241,122 @@ test('tags: every taggable resource has Name=otec-stack-{resource_name} with dis
   expect(values).toContain('otec-stack-cicd-oidc-deploy-role');
   expect(new Set(values).size).toBe(values.length);
 });
+
+test('custom domain: provisions us-east-1 ACM cert, Route 53 Alias records, canonical redirect from CloudFront, and OAuth/CSRF origin config', () => {
+  const domainApp = new cdk.App({
+    context: {
+      stage: 'prod',
+      domainName: 'docotec.cl',
+      hostedZoneId: '/hostedzone/Z00530712869WM7KVE5T1',
+    },
+  });
+  const domainConfig = loadConfig(domainApp.node);
+  const { stack: domainStack } = createApp(domainApp, domainConfig);
+  const domainTemplate = Template.fromStack(domainStack);
+  const assembly = domainApp.synth();
+
+  expect(assembly.stacks.map((s) => s.stackName).sort()).toEqual([
+    'otec-aldia-prod',
+    'otec-aldia-prod-cert',
+  ]);
+
+  const certArtifact = assembly.getStackByName('otec-aldia-prod-cert');
+  expect(certArtifact.environment.region).toBe('us-east-1');
+  const certTemplate = Template.fromJSON(certArtifact.template as Record<string, unknown>);
+  certTemplate.hasResourceProperties('AWS::CertificateManager::Certificate', {
+    DomainName: 'docotec.cl',
+    SubjectAlternativeNames: ['www.docotec.cl'],
+    ValidationMethod: 'DNS',
+    DomainValidationOptions: Match.arrayWith([
+      Match.objectLike({
+        DomainName: 'docotec.cl',
+        HostedZoneId: 'Z00530712869WM7KVE5T1',
+      }),
+    ]),
+  });
+
+  domainTemplate.hasResourceProperties('AWS::CloudFront::Distribution', {
+    DistributionConfig: Match.objectLike({
+      Aliases: ['docotec.cl', 'www.docotec.cl'],
+      ViewerCertificate: Match.objectLike({
+        MinimumProtocolVersion: 'TLSv1.2_2021',
+        SslSupportMethod: 'sni-only',
+      }),
+    }),
+  });
+
+  domainTemplate.hasResourceProperties('AWS::CloudFront::Function', {
+    Name: 'otec-aldia-prod-spa-rewrite',
+    FunctionCode: Match.stringLikeRegexp("https://docotec\\.cl"),
+  });
+  domainTemplate.hasResourceProperties('AWS::CloudFront::Function', {
+    Name: 'otec-aldia-prod-spa-rewrite',
+    FunctionCode: Match.stringLikeRegexp('statusCode:\\s*301'),
+  });
+
+  for (const [name, type] of [
+    ['docotec.cl.', 'A'],
+    ['docotec.cl.', 'AAAA'],
+    ['www.docotec.cl.', 'A'],
+    ['www.docotec.cl.', 'AAAA'],
+  ] as const) {
+    domainTemplate.hasResourceProperties('AWS::Route53::RecordSet', {
+      HostedZoneId: 'Z00530712869WM7KVE5T1',
+      Name: name,
+      Type: type,
+      AliasTarget: Match.objectLike({
+        DNSName: { 'Fn::GetAtt': [Match.stringLikeRegexp('^FrontendCdn'), 'DomainName'] },
+      }),
+    });
+  }
+
+  domainTemplate.hasResourceProperties('AWS::SSM::Parameter', {
+    Name: '/otec-aldia/prod/app/public-base-url',
+    Value: 'https://docotec.cl',
+  });
+  domainTemplate.hasResourceProperties('AWS::SSM::Parameter', {
+    Name: '/otec-aldia/prod/app/cors-allowed-origins',
+    Value: 'https://docotec.cl,http://localhost:5173',
+  });
+  domainTemplate.hasResourceProperties('AWS::Lambda::Function', {
+    Environment: {
+      Variables: Match.objectLike({
+        PUBLIC_BASE_URL: 'https://docotec.cl',
+      }),
+    },
+  });
+
+  // Cross-region GitHub Actions OIDC deploy role must cover us-east-1 cert stack + CDK exports
+  const partitionArn = (suffix: string) => ({
+    'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, suffix]],
+  });
+  domainTemplate.hasResourceProperties('AWS::IAM::Policy', {
+    PolicyDocument: {
+      Statement: Match.arrayWith([
+        Match.objectLike({
+          Action: ['ssm:GetParameter', 'ssm:GetParameters', 'ssm:GetParametersByPath'],
+          Resource: Match.arrayWith([
+            partitionArn(':ssm:us-west-2:123456789012:parameter/cdk/exports/*'),
+            partitionArn(':ssm:us-east-1:123456789012:parameter/cdk-bootstrap/*'),
+            partitionArn(':ssm:us-east-1:123456789012:parameter/cdk/exports/*'),
+          ]),
+        }),
+        Match.objectLike({
+          Action: 'cloudformation:DescribeStacks',
+          Resource: Match.arrayWith([
+            partitionArn(':cloudformation:us-east-1:123456789012:stack/otec-aldia-prod*/*'),
+            partitionArn(':cloudformation:us-east-1:123456789012:stack/CDKToolkit/*'),
+          ]),
+        }),
+      ]),
+    },
+  });
+});
+
+test('custom domain: rejects partial domainName / hostedZoneId configuration', () => {
+  const onlyDomain = new cdk.App({ context: { stage: 'prod', domainName: 'docotec.cl' } });
+  expect(() => loadConfig(onlyDomain.node)).toThrow(/domainName and hostedZoneId must be provided together/);
+
+  const onlyZone = new cdk.App({ context: { stage: 'prod', hostedZoneId: 'Z00530712869WM7KVE5T1' } });
+  expect(() => loadConfig(onlyZone.node)).toThrow(/domainName and hostedZoneId must be provided together/);
+});

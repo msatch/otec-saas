@@ -155,7 +155,7 @@ describe('Google OAuth 2.0 / OIDC + BFF JWT session flow', () => {
     );
 
     // 1. Unauthenticated access redirects to /ingresar and binds GIS to server nonce
-    expect(await screen.findByText('Ingresar a Folio OTEC')).toBeInTheDocument();
+    expect(await screen.findByText('Ingresar a DOCOTEC')).toBeInTheDocument();
     await waitFor(() => {
       expect(capturedGisConfig).not.toBeNull();
     });
@@ -201,6 +201,6 @@ describe('Google OAuth 2.0 / OIDC + BFF JWT session flow', () => {
       expect(disableAutoSelectSpy).toHaveBeenCalledTimes(1);
       expect(mocks.authLogout).toHaveBeenCalledTimes(1);
     });
-    expect(await screen.findByText('Ingresar a Folio OTEC')).toBeInTheDocument();
+    expect(await screen.findByText('Ingresar a DOCOTEC')).toBeInTheDocument();
   });
 });
