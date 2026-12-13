@@ -681,7 +681,12 @@ mod tests {
     fn pending_payment_blocks_additional_otec_until_activated() {
         let now = Utc::now();
         let future = now + chrono::Duration::days(10);
-        assert!(is_subscription_blocked("base", "pending_payment", future, now));
+        assert!(is_subscription_blocked(
+            "base",
+            "pending_payment",
+            future,
+            now
+        ));
         let err = enforce_plan_limit(
             PlanAction::CreateCourseRun,
             "base",

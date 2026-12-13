@@ -16,7 +16,9 @@ use crate::app::AppState;
 use crate::application::auth::{
     IssuedSession, ACCESS_TOKEN_TTL_SECS, OAUTH_NONCE_TTL_SECS, REFRESH_TOKEN_TTL_SECS,
 };
-use crate::domain::entities::{BootstrapOrganizationInput, GoogleLoginInput, UpdateUserProfileInput};
+use crate::domain::entities::{
+    BootstrapOrganizationInput, GoogleLoginInput, UpdateUserProfileInput,
+};
 use crate::domain::jwt::verify_hs256_jwt;
 use crate::http::error::ApiError;
 use crate::http::middleware::{
