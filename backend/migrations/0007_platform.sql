@@ -103,13 +103,17 @@ BEGIN
 END $$;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA platform FROM PUBLIC;
 CREATE FUNCTION platform.reserve(o uuid,u uuid,k uuid,t text,a int,r int) RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE mail text;
+DECLARE mail text; covered boolean;
 BEGIN
  PERFORM set_config('app.current_organization_id',o::text,true);
- SELECT billing_email INTO mail FROM public.organizations WHERE id=o AND billing_email LIKE '%@%' AND billing_giro IS NOT NULL AND trim(billing_city)<>'' AND trim(billing_municipality)<>'' AND trim(billing_address)<>''
+ SELECT billing_email, current_period_end>now() AND plan_status IN ('active','past_due','canceled')
+ INTO mail,covered FROM public.organizations WHERE id=o AND billing_email LIKE '%@%' AND billing_giro IS NOT NULL AND trim(billing_city)<>'' AND trim(billing_municipality)<>'' AND trim(billing_address)<>''
  AND billing_legal_name IS NOT NULL AND billing_rut IS NOT NULL
- AND EXISTS(SELECT FROM public.memberships WHERE organization_id=o AND user_id=u AND role IN ('owner','admin'));
+ AND EXISTS(SELECT FROM public.memberships WHERE organization_id=o AND user_id=u AND role IN ('owner','admin'))
+ FOR UPDATE;
  IF mail IS NULL THEN RETURN NULL; END IF;
+ -- Return the same checkout conflict as one_subscription until paid access ends.
+ IF covered THEN RAISE EXCEPTION 'paid period still active' USING ERRCODE='23505'; END IF;
  INSERT INTO platform.contracts(id,org,actor,plan,amount,uf_rate) VALUES(k,o,u,t,a,r);
  RETURN mail;
 END $$;
@@ -143,11 +147,12 @@ BEGIN
  INSERT INTO platform.history(org,action,details) VALUES(o,'subscription.'||s,jsonb_build_object('next',n));
  END IF;
 END $$;
-CREATE FUNCTION platform.access(o uuid) RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog SET app.current_organization_id='' AS $$
-DECLARE x public.organizations;
+CREATE FUNCTION platform.access(o uuid) RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE x public.organizations; previous_org text := current_setting('app.current_organization_id',true);
 BEGIN
  PERFORM set_config('app.current_organization_id',o::text,true);
  SELECT * INTO STRICT x FROM public.organizations WHERE id=o;
+ PERFORM set_config('app.current_organization_id',coalesce(previous_org,''),true);
  IF x.plan_status='trialing' THEN RETURN CASE WHEN x.trial_ends_at>now() THEN 'trialing' ELSE 'expired' END; END IF;
  IF x.current_period_end>now() AND x.plan_status IN ('active','past_due','canceled') THEN RETURN 'active'; END IF;
  IF x.plan_status IN ('active','past_due') AND x.current_period_end+interval '7 days'>now() AND EXISTS(SELECT FROM platform.contracts WHERE org=o AND state IN ('authorized','paused')) THEN RETURN 'past_due'; END IF;

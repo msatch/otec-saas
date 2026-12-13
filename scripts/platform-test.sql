@@ -35,11 +35,27 @@ begin
  perform platform.record_charge('abc','second','two','approved',60000,now(),now(),now());
  if (control.dashboard(u,'payments','',0)::jsonb#>>'{metrics,payers}') is distinct from '1' then raise exception 'payers'; end if;
  if platform.claim_document('second') is null or platform.claim_document('second') is not null then raise exception 'duplicate document'; end if;
+ -- Cancelling renewal must not allow a second charge during the paid month.
+ insert into memberships(organization_id,user_id,email,role) values(o,u,'one@example.com','owner');
+ update organizations set billing_email='one@example.com', billing_giro='Capacitación', billing_city='Santiago',
+   billing_municipality='Santiago', billing_address='Uno 1', billing_rut=rut, billing_legal_name=legal_name where id=o;
+ update platform.contracts set state='cancelled' where org=o;
+ begin
+  perform platform.reserve(o,u,gen_random_uuid(),'pro',120000,40000);
+  raise exception 'overlapping paid subscription';
+ exception when unique_violation then null;
+ end;
+ perform set_config('app.current_organization_id',u::text,true);
+ if platform.access(o)<>'active' or current_setting('app.current_organization_id')<>u::text then
+  raise exception 'paid access or tenant context lost';
+ end if;
  update platform.contracts set state='authorized' where org=o;
  update organizations set current_period_end=now()-interval '6 days' where id=o;
  if platform.access(o)<>'past_due' then raise exception 'grace'; end if;
  update organizations set current_period_end=now()-interval '8 days' where id=o;
  if platform.access(o)<>'expired' then raise exception 'expiry'; end if;
+ update platform.contracts set state='cancelled' where org=o;
+ if platform.reserve(o,u,gen_random_uuid(),'pro',120000,40000) is null then raise exception 'resubscription'; end if;
  perform control.manage(u,o,'block','test isolation');
  if platform.available(o) then raise exception 'suspension'; end if;
 end $$;

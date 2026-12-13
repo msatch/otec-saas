@@ -129,10 +129,16 @@ jobs:
           PGPASSWORD: ci_admin_password
         run: |
           set -euo pipefail
-          psql -v ON_ERROR_STOP=1 -c 'CREATE ROLE otec_platform NOLOGIN NOBYPASSRLS'
+          # The RDS migration owner cannot use PostgreSQL superuser privileges.
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+            CREATE ROLE otec_platform NOLOGIN NOBYPASSRLS;
+            CREATE ROLE otec_migrator NOLOGIN NOSUPERUSER NOBYPASSRLS;
+            GRANT CREATE ON DATABASE otec_aldia TO otec_migrator;
+            GRANT CREATE ON SCHEMA public TO otec_migrator;
+          SQL
           for f in backend/migrations/*.sql; do
             echo "Applying $f..."
-            psql -v ON_ERROR_STOP=1 -f "$f"
+            psql -v ON_ERROR_STOP=1 -1 -c 'SET LOCAL ROLE otec_migrator' -f "$f"
           done
 
           psql -v ON_ERROR_STOP=1 <<'SQL'
