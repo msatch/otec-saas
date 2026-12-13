@@ -16,9 +16,9 @@ use crate::domain::audit::AuditEvent;
 use crate::domain::billing::PlanAction;
 use crate::domain::entities::{
     BulkImportResult, BulkParticipantRow, BulkParticipantRowError, Clause8Checklist, Course,
-    CourseRun, CourseRunDetail, CreateCourseRunInput, DiplomaPayload, DiplomaVerification,
-    ListQuery, NewCourse, Participant, Relator, RelatorWarning, TokenKind, TokenRecord,
-    UpdateCourseInput, UpdateCourseRunInput, UpdateParticipantInput,
+    CourseRun, CourseRunDetail, CourseRunPage, CreateCourseRunInput, DiplomaPayload,
+    DiplomaVerification, ListQuery, NewCourse, Participant, Relator, RelatorWarning, TokenKind,
+    TokenRecord, UpdateCourseInput, UpdateCourseRunInput, UpdateParticipantInput,
 };
 use crate::domain::rut::Rut;
 use crate::domain::templates::generate_diploma_code;
@@ -98,35 +98,18 @@ pub fn compute_clause8_checklist(
     participants: &[Participant],
     survey_count: i64,
 ) -> Clause8Checklist {
-    let syllabus_linked = course.syllabus_key.is_some();
-    let relator_habilitado = relator.is_some_and(|r| r.status == "habilitado");
-    let attendance_attached = run.attendance_key.is_some();
-    let grades_recorded =
-        run.grades_key.is_some() || participants.iter().any(|p| p.final_grade.is_some());
-    let surveys_collected = survey_count > 0;
-    let diplomas_issued = participants
-        .iter()
-        .any(|p| p.passed == Some(true) && p.diploma_code.is_some());
-
-    let flags = [
-        syllabus_linked,
-        relator_habilitado,
-        attendance_attached,
-        grades_recorded,
-        surveys_collected,
-        diplomas_issued,
-    ];
-    let completed_count = flags.iter().filter(|&&f| f).count() as u8;
-    Clause8Checklist {
-        syllabus_linked,
-        relator_habilitado,
-        attendance_attached,
-        grades_recorded,
-        surveys_collected,
-        diplomas_issued,
-        completed_count,
-        total_count: 6,
-    }
+    crate::domain::readiness::compute_clause8_checklist(crate::domain::readiness::Clause8Input {
+        has_syllabus: course.syllabus_key.is_some(),
+        relator_habilitado: relator.is_some_and(|r| r.status == "habilitado"),
+        has_attendance: run.attendance_key.is_some(),
+        has_grades: run.grades_key.is_some()
+            || participants.iter().any(|p| p.final_grade.is_some()),
+        participant_survey_count: survey_count,
+        issued_diploma_count: participants
+            .iter()
+            .filter(|p| p.passed == Some(true) && p.diploma_code.is_some())
+            .count() as i64,
+    })
 }
 
 fn is_participant_eligible(p: &Participant) -> bool {
@@ -234,7 +217,16 @@ impl CourseOpsService {
         &self,
         ctx: &TenantContext,
         query: &ListQuery,
-    ) -> PortResult<Vec<CourseRun>> {
+    ) -> PortResult<CourseRunPage> {
+        if query
+            .year
+            .is_some_and(|year| !(1000..=9999).contains(&year))
+            || (query.incomplete == Some(true) && query.year.is_none())
+        {
+            return Err(PortError::Validation(
+                "Se requiere un año válido para consultar carpetas pendientes.".into(),
+            ));
+        }
         self.ops_repo.list_runs(ctx, query).await
     }
 
@@ -339,6 +331,10 @@ impl CourseOpsService {
         );
 
         Ok(CourseRunDetail {
+            diploma_count: participants
+                .iter()
+                .filter(|p| p.diploma_code.is_some())
+                .count() as i64,
             course_run: run,
             course,
             relator,
@@ -841,8 +837,8 @@ mod tests {
         ) -> PortResult<Course> {
             Ok(self.course.clone())
         }
-        async fn list_runs(&self, _: &TenantContext, _: &ListQuery) -> PortResult<Vec<CourseRun>> {
-            Ok(vec![self.run.lock().unwrap().clone()])
+        async fn list_runs(&self, _: &TenantContext, _: &ListQuery) -> PortResult<CourseRunPage> {
+            Ok(CourseRunPage::default())
         }
         async fn create_run(
             &self,
@@ -1027,7 +1023,7 @@ mod tests {
         let svc = CourseOpsService::new(
             store.clone(),
             store.clone(),
-            store,
+            store.clone(),
             Arc::new(FakeSgc(OrganizationProfile {
                 id: org_id,
                 slug: "demo".to_owned(),
@@ -1095,6 +1091,8 @@ mod tests {
         assert_eq!(import.errors.len(), 1);
         assert_eq!(import.errors[0].row, 2);
 
+        // Eligibility inferred from attendance and grade does not record an explicit pass.
+        store.participants.lock().unwrap()[0].passed = None;
         // Issue diplomas and verify publicly
         let diplomas = svc.issue_diplomas(&ctx, run_id).await.unwrap();
         assert_eq!(diplomas.len(), 1);
@@ -1102,6 +1100,31 @@ mod tests {
 
         let verified = svc.verify_diploma(&diplomas[0].diploma_code).await.unwrap();
         assert!(verified.valid);
+        let detail = svc.get_run_detail(&ctx, run_id).await.unwrap();
+        assert_eq!(detail.diploma_count, 1);
+        assert!(!detail.checklist.diplomas_issued);
+        store.participants.lock().unwrap()[0].passed = Some(true);
+        assert!(
+            svc.get_run_detail(&ctx, run_id)
+                .await
+                .unwrap()
+                .checklist
+                .diplomas_issued
+        );
+        assert!(matches!(
+            svc.list_runs(
+                &ctx,
+                &ListQuery {
+                    incomplete: Some(true),
+                    ..Default::default()
+                }
+            )
+            .await,
+            Err(PortError::Validation(_))
+        ));
+        let closed = svc.close_run(&ctx, run_id).await.unwrap();
+        assert_eq!(closed.status, "closed");
+        assert!(closed.closed_at.is_some());
         assert_eq!(verified.participant_name, "Ana Gómez");
     }
 }

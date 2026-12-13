@@ -202,7 +202,7 @@ CREATE INDEX evaluations_org_subject_idx ON evaluations (organization_id, subjec
 |---|---|---|---|---|---|
 | **Audit Event** (immutable) | `ORG#<org_id>#AUDIT` | `TS#<iso8601_utc>#<ulid>` | `ORG#<org_id>#CLAUSE#<clause>` / `TS#<iso8601_utc>#<ulid>` | `org_id`, `actor`, `entity_type`, `entity_id`, `action`, `clause` (4–10), `payload` (JSON), `created_at` | None (retained ≥3 yrs) |
 | **Magic Token** | `TOKEN#<sha256_hex>` | `META` | — | `kind` (`relator_upload` \| `qr_survey` \| `client_survey` \| `audit_room` \| `diploma_verify`), `org_id`, `subject_id`, `pin_hash?`, `expires_at` | Epoch secs |
-| **Readiness Cache** | `ORG#<org_id>#READINESS` | `CYCLE#<year>` | — | `score` (0–100), `traffic_light` (`verde` \| `amarillo` \| `rojo`), `clauses_json`, `gaps_json`, `computed_at` | Epoch secs (+300s) |
+| **Readiness Cache** | `ORG#<org_id>#READINESS` | `CYCLE#<year>#v2` | — | `score` (0–100), `traffic_light` (`verde` \| `amarillo` \| `rojo`), `clauses_json`, `gaps_json`, `computed_at` | Epoch secs (+300s) |
 | **Rate Limit** | `RATELIMIT#<scope>#<key>` | `WIN#<epoch_minute>` | — | `count` (N), `expires_at` | Epoch secs (+300s) |
 
 > **Audit Trail Rule:** Audit events are written with `ConditionExpression: attribute_not_exists(PK)` and server-side UTC timestamps only. Never update or delete.

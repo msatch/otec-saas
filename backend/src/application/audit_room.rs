@@ -81,6 +81,13 @@ impl AuditRoomService {
         year: Option<i16>,
     ) -> PortResult<ReadinessReport> {
         let y = year.unwrap_or_else(|| Utc::now().year() as i16);
+        // Evidence writes invalidate the current cycle. Other years can still
+        // change (for example, a relator shared across years), so read them live.
+        if i32::from(y) != Utc::now().year() {
+            return Ok(compute_readiness_score(
+                &self.data.load_readiness_input(ctx, y).await?,
+            ));
+        }
         if let Ok(Some(cached)) = self
             .readiness_cache
             .get(ctx.organization_id, i32::from(y))
@@ -112,7 +119,7 @@ impl AuditRoomService {
             .await?;
 
         let y = year.unwrap_or_else(|| Utc::now().year() as i16);
-        let report = self.get_readiness(ctx, Some(y)).await?;
+        let report = compute_readiness_score(&self.data.load_readiness_input(ctx, y).await?);
         let mut bundle = self
             .data
             .load_audit_room_bundle(ctx.organization_id, y)
@@ -689,13 +696,17 @@ mod tests {
         };
 
         // Readiness caches full ReadinessReport in DynamoDB and reads it on subsequent call
-        let report = svc.get_readiness(&ctx, Some(2026)).await.unwrap();
-        assert_eq!(report.year, 2026);
+        let year = Utc::now().year() as i16;
+        let report = svc.get_readiness(&ctx, Some(year)).await.unwrap();
+        assert_eq!(report.year, year);
         assert_eq!(report.score, 100);
         assert_eq!(report.traffic_light, "verde");
         assert_eq!(cache.0.lock().unwrap().as_ref().unwrap().score, 100);
-        let cached = svc.get_readiness(&ctx, Some(2026)).await.unwrap();
+        let cached = svc.get_readiness(&ctx, Some(year)).await.unwrap();
         assert_eq!(cached.computed_at, report.computed_at);
+        let prior = svc.get_readiness(&ctx, Some(year - 1)).await.unwrap();
+        assert_eq!(prior.year, year - 1);
+        assert_eq!(cache.0.lock().unwrap().as_ref().unwrap().year, year);
 
         // Pro annual ZIP export produces valid PKZIP with embedded %PDF-1.4 summary
         let (zip_name, zip_bytes) = svc.export_annual_zip(&ctx, Some(2026)).await.unwrap();

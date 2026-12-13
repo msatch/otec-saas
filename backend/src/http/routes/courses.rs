@@ -61,11 +61,10 @@ async fn list_runs(
 ) -> Result<Json<Value>, ApiError> {
     let limit = q.normalized_limit();
     let offset = q.normalized_offset();
-    let items = s.courses.list_runs(&ctx, &q).await?;
-    let total = items.len() as i64;
+    let page = s.courses.list_runs(&ctx, &q).await?;
     Ok(Json(json!({
-        "data": items,
-        "meta": ListMeta { total, limit, offset }
+        "data": page.items,
+        "meta": { "total": page.total, "limit": limit, "offset": offset, "cycle_total": page.cycle_total, "complete": page.complete }
     })))
 }
 

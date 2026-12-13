@@ -1,3 +1,4 @@
+use crate::adapters::pg_courses::CLAUSE8;
 use async_trait::async_trait;
 use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::{PgConnection, PgPool, Row};
@@ -14,9 +15,7 @@ use crate::domain::entities::{
     Relator, SgcDocument, Supplier,
 };
 use crate::domain::nch2728::Modality;
-use crate::domain::readiness::{
-    compute_clause8_checklist, compute_supplier_renewal, Clause8Input, ReadinessInput,
-};
+use crate::domain::readiness::{compute_supplier_renewal, ReadinessInput};
 use crate::domain::tenant::TenantContext;
 use crate::ports::{PortError, PortResult};
 
@@ -115,22 +114,11 @@ pub(crate) async fn load_readiness_input_in_tx(
     let total_critical_suppliers = usize::try_from(sup_row.get::<i64, _>("total")).unwrap_or(0);
     let valid_critical_suppliers = usize::try_from(sup_row.get::<i64, _>("valid")).unwrap_or(0);
 
-    let run_row = sqlx::query(
-        "SELECT COUNT(*)::bigint AS total, \
-                COUNT(*) FILTER ( \
-                    WHERE c.syllabus_key IS NOT NULL \
-                      AND rel.status = 'habilitado' \
-                      AND cr.attendance_key IS NOT NULL \
-                      AND cr.grades_key IS NOT NULL \
-                      AND EXISTS (SELECT 1 FROM survey_responses sr WHERE sr.course_run_id = cr.id AND sr.respondent_type = 'participant') \
-                      AND EXISTS (SELECT 1 FROM participants p WHERE p.course_run_id = cr.id AND p.diploma_code IS NOT NULL) \
-                )::bigint AS complete \
-         FROM course_runs cr \
-         JOIN courses c ON c.id = cr.course_id \
-         LEFT JOIN relators rel ON rel.id = cr.relator_id \
-         WHERE cr.organization_id = $1 \
-           AND EXTRACT(YEAR FROM cr.starts_on)::smallint = $2",
-    )
+    let run_row = sqlx::query(&format!(
+        "SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE complete) AS complete
+         {CLAUSE8}
+         WHERE cr.organization_id = $1 AND EXTRACT(YEAR FROM cr.starts_on)::smallint = $2"
+    ))
     .bind(org_id)
     .bind(year)
     .fetch_one(&mut *conn)
@@ -391,7 +379,7 @@ impl AuditRoomDataStore for PgAuditRoomRepository {
                     })
                     .collect();
 
-                let run_rows = sqlx::query(
+                let run_rows = sqlx::query(&format!(
                     "SELECT cr.id, cr.course_id, cr.relator_id, cr.client_company, cr.otic_name, \
                             cr.starts_on, cr.ends_on, cr.status, cr.attendance_key, cr.grades_key, \
                             cr.unlock_diploma_on_survey, cr.closed_at, \
@@ -399,16 +387,12 @@ impl AuditRoomDataStore for PgAuditRoomRepository {
                             c.duration_hours::float8 AS c_hours, c.syllabus_key AS c_syl, \
                             c.objectives AS c_obj, c.evaluation_method AS c_eval, \
                             c.active AS c_active, c.created_at AS c_created, \
-                            (SELECT COUNT(*)::bigint FROM participants p WHERE p.course_run_id = cr.id) AS part_cnt, \
-                            (SELECT COUNT(*)::bigint FROM participants p WHERE p.course_run_id = cr.id AND p.passed = true) AS passed_cnt, \
-                            (SELECT COUNT(*)::bigint FROM participants p WHERE p.course_run_id = cr.id AND p.diploma_code IS NOT NULL) AS dip_cnt, \
-                            (SELECT COUNT(*)::bigint FROM survey_responses sr WHERE sr.course_run_id = cr.id AND sr.respondent_type = 'participant') AS surv_cnt \
-                     FROM course_runs cr \
-                     JOIN courses c ON c.id = cr.course_id \
-                     WHERE cr.organization_id = $1 \
-                       AND EXTRACT(YEAR FROM cr.starts_on)::smallint = $2 \
-                     ORDER BY cr.starts_on DESC",
-                )
+                            part_cnt, passed_cnt, diploma_count, evidence.*
+                     {CLAUSE8}
+                     WHERE cr.organization_id = $1
+                       AND EXTRACT(YEAR FROM cr.starts_on)::smallint = $2
+                     ORDER BY cr.starts_on DESC"
+                ))
                 .bind(organization_id)
                 .bind(cycle_year)
                 .fetch_all(&mut *conn)
@@ -425,21 +409,12 @@ impl AuditRoomDataStore for PgAuditRoomRepository {
                     let grades_key: Option<String> = r.get("grades_key");
                     let participant_count: i64 = r.get("part_cnt");
                     let passed_count: i64 = r.get("passed_cnt");
-                    let dip_cnt: i64 = r.get("dip_cnt");
                     let survey_response_count: i64 = r.get("surv_cnt");
-                    let checklist = compute_clause8_checklist(Clause8Input {
-                        has_syllabus: c_syl.is_some(),
-                        relator_habilitado: relator
-                            .as_ref()
-                            .is_some_and(|rel| rel.status == "habilitado"),
-                        has_attendance: attendance_key.is_some(),
-                        has_grades: grades_key.is_some(),
-                        participant_survey_count: survey_response_count,
-                        issued_diploma_count: dip_cnt,
-                    });
+                    let checklist = crate::adapters::pg_courses::checklist_from_row(r);
                     let mod_str: String = r.get("c_mod");
                     let course_name: String = r.get("c_name");
                     course_runs.push(CourseRunDetail {
+                        diploma_count:r.get("diploma_count"),
                         course_run: CourseRun {
                             id: r.get("id"),
                             course_id: r.get("course_id"),
@@ -535,5 +510,133 @@ impl AuditRoomDataStore for PgAuditRoomRepository {
             })
         })
         .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::application::courses::{compute_clause8_checklist, CourseExtras};
+    use crate::domain::tenant::Role;
+    use crate::ports::CourseOpsRepository;
+
+    // Run against a disposable migrated database with a seed role that can SET ROLE otec_app.
+    #[tokio::test]
+    #[ignore = "requires OTEC_TEST_DATABASE_URL"]
+    async fn clause8_postgres() {
+        let url = std::env::var("OTEC_TEST_DATABASE_URL").unwrap();
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .after_connect(|conn, _| {
+                Box::pin(async move {
+                    sqlx::query("SET ROLE otec_app").execute(conn).await?;
+                    Ok(())
+                })
+            })
+            .connect(&url)
+            .await
+            .unwrap();
+        let seed = PgPool::connect(&url).await.unwrap();
+        let repo = PgAuditRoomRepository::new(pool.clone());
+        let ctx = TenantContext {
+            organization_id: Uuid::new_v4(),
+            user_id: Uuid::new_v4(),
+            role: Role::Consultant,
+        };
+        for org in [ctx.organization_id, Uuid::new_v4()] {
+            let mut tx = seed.begin().await.unwrap();
+            sqlx::query("SELECT set_config('app.current_organization_id',$1,true)")
+                .bind(org.to_string())
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            sqlx::raw_sql(include_str!("clause8_fixture.sql"))
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            tx.commit().await.unwrap();
+        }
+        sqlx::query("INSERT INTO memberships (organization_id,user_id,email,role) VALUES ($1,$2,'consultant@example.invalid','consultant')")
+          .bind(ctx.organization_id).bind(ctx.user_id).execute(&seed).await.unwrap();
+        let ops = crate::adapters::pg_courses::PgCourseOpsRepository::new(pool.clone());
+        let query = serde_json::from_value(
+            serde_json::json!({"year":2026,"incomplete":true,"limit":2,"offset":4}),
+        )
+        .unwrap();
+        let page = ops.list_runs(&ctx, &query).await.unwrap();
+        assert_eq!(
+            (
+                page.items.len(),
+                page.total,
+                page.cycle_total,
+                page.complete
+            ),
+            (1, 5, 7, 2)
+        );
+        assert!(page.items[0].checklist.completed_count < 6);
+        let input = repo.load_readiness_input(&ctx, 2026).await.unwrap();
+        assert_eq!(
+            (input.total_course_runs, input.complete_course_runs),
+            (7, 2)
+        );
+        let bundle = repo
+            .load_audit_room_bundle(ctx.organization_id, 2026)
+            .await
+            .unwrap();
+        assert_eq!(bundle.course_runs.len(), 7);
+        assert!((bundle.kpi_summary.folder_completeness.unwrap() - 200.0 / 7.0).abs() < 0.001);
+        let report = crate::domain::readiness::compute_readiness_score(&input);
+        let gap = report.gaps.iter().find(|g| g.clause == 8).unwrap();
+        assert_eq!(gap.message, "Ver 5 carpetas pendientes");
+        assert_eq!(gap.action_route, "/cursos?year=2026&incomplete=true");
+        for (year, expected) in [(2024, 0), (2025, 1)] {
+            let stats = repo.load_readiness_input(&ctx, year).await.unwrap();
+            assert_eq!(
+                (stats.total_course_runs, stats.complete_course_runs),
+                (expected, expected)
+            );
+        }
+        for (suffix, expired, revoked) in [
+            ("valid", false, false),
+            ("expired", true, false),
+            ("revoked", false, true),
+        ] {
+            let token = format!("{}-{suffix}", ctx.organization_id);
+            sqlx::query("INSERT INTO audit_rooms(organization_id,token_hash,created_by,expires_at,revoked_at) VALUES($1,$2,$3,CASE WHEN $4 THEN now()-interval '1 day' ELSE now()+interval '1 day' END, CASE WHEN $5 THEN now() END)")
+                .bind(ctx.organization_id).bind(&token).bind(ctx.user_id).bind(expired).bind(revoked).execute(&seed).await.unwrap();
+            let meta = repo
+                .get_audit_room_meta_by_token_hash(ctx.organization_id, &token)
+                .await;
+            if expired || revoked {
+                assert!(matches!(meta, Err(PortError::TokenExpired)));
+            } else {
+                meta.unwrap();
+            }
+            assert!(matches!(
+                repo.get_audit_room_meta_by_token_hash(Uuid::new_v4(), &token)
+                    .await,
+                Err(PortError::TokenExpired)
+            ));
+        }
+        for detail in bundle.course_runs {
+            let run = ops.get_run(&ctx, detail.course_run.id).await.unwrap();
+            let people = ops.list_participants(&ctx, run.id).await.unwrap();
+            let surveys = ops.count_participant_surveys(&ctx, run.id).await.unwrap();
+            assert_eq!(
+                detail.checklist,
+                compute_clause8_checklist(
+                    &detail.course,
+                    &run,
+                    detail.relator.as_ref(),
+                    &people,
+                    surveys
+                )
+            );
+            let name = detail.course_run.client_company.unwrap();
+            assert_eq!(
+                detail.checklist.completed_count == 6,
+                matches!(name.as_str(), "grade" | "file"),
+                "{name}"
+            );
+        }
     }
 }

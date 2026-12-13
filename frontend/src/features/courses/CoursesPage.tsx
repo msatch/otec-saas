@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useTenant } from '@/app/TenantContext';
+import { missingEvidence } from './evidence';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
@@ -74,7 +76,37 @@ function countChecklist(run: CourseRun): { done: number; total: number } {
 }
 
 export function CoursesPage() {
+  const { activeOrganizationId } = useTenant();
+  return <CourseList key={activeOrganizationId} />;
+}
+
+const pageSize = 100;
+
+function CourseList() {
   const navigate = useNavigate();
+  const { activeOrganizationId, activeOrganization, isLoadingOrganizations } = useTenant();
+  const readOnly = isLoadingOrganizations || activeOrganization?.role === 'consultant';
+  const [params, setParams] = useSearchParams();
+  const rawYear = params.get('year');
+  const year = rawYear === null ? undefined : Number(rawYear);
+  const pendingFilter = params.get('incomplete');
+  const incomplete = pendingFilter === 'true';
+  const offset = Number(params.get('offset') ?? 0);
+  const invalid =
+    (rawYear !== null && !/^[1-9]\d{3}$/.test(rawYear)) ||
+    (incomplete && !year) ||
+    (pendingFilter !== null && !['true', 'false'].includes(pendingFilter)) ||
+    !Number.isSafeInteger(offset) ||
+    offset < 0 ||
+    offset % pageSize !== 0 ||
+    ['year', 'offset', 'incomplete'].some((key) => params.getAll(key).length > 1);
+  const changePage = (next: number) => {
+    const updated = new URLSearchParams(params);
+    updated.set('offset', String(next));
+    setParams(updated);
+  };
+  const openFolder = (id: string) =>
+    navigate({ pathname: '/cursos/' + id, search: params.toString() });
   const queryClient = useQueryClient();
 
   const [tab, setTab] = useState(0);
@@ -102,26 +134,26 @@ export function CoursesPage() {
   const [courseActive, setCourseActive] = useState(true);
 
   const runsQuery = useQuery({
-    queryKey: ['course-runs'],
-    queryFn: () => api.listCourseRuns({ limit: 100 }),
+    queryKey: ['course-runs', activeOrganizationId, year, incomplete, offset],
+    enabled: !invalid,
+    refetchOnMount: 'always',
+    queryFn: () => api.listCourseRuns({ limit: pageSize, offset, year, incomplete }),
   });
 
   const coursesQuery = useQuery({
-    queryKey: ['courses'],
+    queryKey: ['courses', activeOrganizationId],
     queryFn: () => api.listCourses({ limit: 100 }),
   });
 
   const relatorsQuery = useQuery({
-    queryKey: ['relators'],
+    queryKey: ['relators', activeOrganizationId],
     queryFn: () => api.listRelators({ limit: 100 }),
   });
 
   const handleMutationError = (err: unknown) => {
     if (
       err instanceof ApiError &&
-      (err.status === 402 ||
-        err.code === 'PLAN_LIMIT_EXCEEDED' ||
-        err.code === 'TRIAL_EXPIRED')
+      (err.status === 402 || err.code === 'PLAN_LIMIT_EXCEEDED' || err.code === 'TRIAL_EXPIRED')
     ) {
       setRunDialogOpen(false);
       setCourseDialogOpen(false);
@@ -220,6 +252,13 @@ export function CoursesPage() {
     setRunDialogOpen(true);
   };
 
+  if (invalid)
+    return (
+      <Alert severity="error" action={<Button onClick={() => setParams({})}>Ver todos</Button>}>
+        Filtro de cursos inválido
+      </Alert>
+    );
+  const meta = runsQuery.data?.meta;
   const runs = runsQuery.data?.data ?? [];
   const courses = coursesQuery.data?.data ?? [];
   const relators = relatorsQuery.data?.data ?? [];
@@ -231,7 +270,7 @@ export function CoursesPage() {
         clauseTag="Cláusula 8"
         subtitle="Operación de cursos SENCE y respaldo documental trazable por ejecución."
         actions={
-          tab === 0 ? (
+          readOnly ? null : tab === 0 ? (
             <Button variant="contained" startIcon={<AddIcon />} onClick={openCreateRun}>
               Nueva Ejecución
             </Button>
@@ -251,7 +290,7 @@ export function CoursesPage() {
 
       <Paper variant="outlined" sx={{ borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }}>
         <Tabs value={tab} onChange={(_, v: number) => setTab(v)}>
-          <Tab label={`Ejecuciones (Carpetas de Curso) (${runs.length})`} />
+          <Tab label={`Ejecuciones (Carpetas de Curso) (${meta?.total ?? 0})`} />
           <Tab label={`Catálogo de Cursos (${courses.length})`} />
         </Tabs>
       </Paper>
@@ -263,7 +302,23 @@ export function CoursesPage() {
               Error al cargar ejecuciones: {getErrorMessage(runsQuery.error)}
             </Alert>
           )}
-          {runsQuery.isLoading ? (
+          {year && (
+            <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1}>
+              <Typography variant="subtitle2">
+                Ciclo {year} · {incomplete ? 'Carpetas pendientes' : 'Todas las ejecuciones'}
+              </Typography>
+              {meta && !runsQuery.isError && (
+                <Typography variant="body2">
+                  Estado actual: {meta.complete} de {meta.cycle_total} carpetas completas
+                </Typography>
+              )}
+              <Button onClick={() => void runsQuery.refetch()} disabled={runsQuery.isFetching}>
+                Actualizar
+              </Button>
+              <Button onClick={() => setParams({})}>Ver todos los cursos</Button>
+            </Stack>
+          )}
+          {runsQuery.isError ? null : runsQuery.isLoading ? (
             <TableSkeleton rows={4} />
           ) : (
             <TableContainer component={Paper} variant="outlined">
@@ -284,8 +339,20 @@ export function CoursesPage() {
                     <TableEmptyRow
                       colSpan={7}
                       icon={<FolderOpenOutlinedIcon fontSize="small" />}
-                      title="Sin ejecuciones de cursos registradas"
-                      description="Usa «Nueva Ejecución» para abrir tu primera Carpeta del Curso con checklist de Cláusula 8, nómina RUT, encuestas QR y diplomas."
+                      title={
+                        offset
+                          ? 'Sin resultados en esta página'
+                          : !year
+                            ? 'Sin ejecuciones de cursos registradas'
+                            : meta?.cycle_total
+                              ? 'Sin carpetas pendientes'
+                              : 'Sin ejecuciones en este período'
+                      }
+                      description={
+                        year || readOnly
+                          ? undefined
+                          : 'Usa «Nueva Ejecución» para abrir tu primera Carpeta del Curso.'
+                      }
                     />
                   ) : (
                     runs.map((run) => {
@@ -304,11 +371,11 @@ export function CoursesPage() {
                           hover
                           tabIndex={0}
                           sx={{ cursor: 'pointer' }}
-                          onClick={() => navigate(`/cursos/${run.id}`)}
+                          onClick={() => openFolder(run.id)}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter' || e.key === ' ') {
                               e.preventDefault();
-                              navigate(`/cursos/${run.id}`);
+                              openFolder(run.id);
                             }
                           }}
                         >
@@ -365,6 +432,11 @@ export function CoursesPage() {
                               <Typography variant="caption" fontWeight={600} sx={tabularSx}>
                                 {done}/{total} evidencias
                               </Typography>
+                              {run.checklist && (
+                                <Typography variant="caption">
+                                  {missingEvidence(run.checklist)}
+                                </Typography>
+                              )}
                               <LinearProgress
                                 variant="determinate"
                                 value={pct}
@@ -381,7 +453,7 @@ export function CoursesPage() {
                                 size="small"
                                 color="primary"
                                 aria-label={`Abrir carpeta ${run.course_name || 'del curso'}`}
-                                onClick={() => navigate(`/cursos/${run.id}`)}
+                                onClick={() => openFolder(run.id)}
                               >
                                 <FolderOpenOutlinedIcon fontSize="small" />
                               </IconButton>
@@ -394,6 +466,20 @@ export function CoursesPage() {
                 </TableBody>
               </Table>
             </TableContainer>
+          )}
+          {meta && !runsQuery.isError && (offset > 0 || meta.total > pageSize) && (
+            <Stack direction="row" alignItems="center" spacing={2}>
+              <Button disabled={!offset} onClick={() => changePage(offset - pageSize)}>
+                Anterior
+              </Button>
+              <Typography>Página {1 + offset / pageSize}</Typography>
+              <Button
+                disabled={offset + pageSize >= meta.total}
+                onClick={() => changePage(offset + pageSize)}
+              >
+                Siguiente
+              </Button>
+            </Stack>
           )}
         </>
       )}
@@ -448,6 +534,7 @@ export function CoursesPage() {
                         <TableCell>
                           <Switch
                             size="small"
+                            disabled={readOnly}
                             checked={course.active}
                             inputProps={{
                               'aria-label': `Curso activo ${course.name}`,
@@ -460,6 +547,7 @@ export function CoursesPage() {
                             <IconButton
                               size="small"
                               aria-label={`Editar curso ${course.name}`}
+                              disabled={readOnly}
                               onClick={() => openEditCourse(course)}
                             >
                               <EditOutlinedIcon fontSize="small" />

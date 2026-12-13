@@ -2,7 +2,7 @@
 //!
 //! - audit events: `PK=ORG#<org>#AUDIT`, `SK=TS#<iso>#<ulid>`, `GSI1PK=ORG#<org>#CLAUSE#<n>`
 //! - tokens: `PK=TOKEN#<sha256>`, `SK=META`, optional TTL attribute `expires_at` (epoch seconds)
-//! - readiness cache: `PK=ORG#<org>#READINESS`, `SK=CYCLE#<year>` (invalidated via stale marker)
+//! - readiness cache: `PK=ORG#<org>#READINESS`, `SK=CYCLE#<year>#v2` (invalidated via stale marker)
 //! - rate limits: `PK=RATELIMIT#<scope>#<key>`, `SK=WIN#<epoch_minute>`, TTL `expires_at`
 //! - idempotency: `PK=IDEM#<scope>#<key>`, `SK=META`, TTL `expires_at`
 
@@ -243,7 +243,8 @@ impl ReadinessCache for DynamoStore {
             .get_item()
             .table_name(&self.table)
             .key("PK", s(format!("ORG#{organization_id}#READINESS")))
-            .key("SK", s(format!("CYCLE#{year}")))
+            .key("SK", s(format!("CYCLE#{year}#v2")))
+            .consistent_read(true)
             .send()
             .await
             .map_err(unavailable)?;
@@ -283,7 +284,7 @@ impl ReadinessCache for DynamoStore {
             .put_item()
             .table_name(&self.table)
             .item("PK", s(format!("ORG#{organization_id}#READINESS")))
-            .item("SK", s(format!("CYCLE#{year}")))
+            .item("SK", s(format!("CYCLE#{year}#v2")))
             .item("entity", s("readiness_cache"))
             .item("invalidated", AttributeValue::Bool(false))
             .item("expires_at", AttributeValue::N(ttl.to_string()))
@@ -300,7 +301,7 @@ impl ReadinessCache for DynamoStore {
             .put_item()
             .table_name(&self.table)
             .item("PK", s(format!("ORG#{organization_id}#READINESS")))
-            .item("SK", s(format!("CYCLE#{year}")))
+            .item("SK", s(format!("CYCLE#{year}#v2")))
             .item("entity", s("readiness_cache"))
             .item("invalidated", AttributeValue::Bool(true))
             .item("expires_at", AttributeValue::N("0".to_owned()))

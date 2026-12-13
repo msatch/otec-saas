@@ -28,11 +28,11 @@ Strict state machine for `non_conformities`:
 - `POST /api/v1/management-reviews/{id}/approve`: Requires `owner` or `admin`. Locks the record (`approved_by`, `approved_at = now()`), appends `audit_event` (`action = "management_review_approved"`, `clause = 9`), and invalidates readiness cache.
 
 ### 1.4 Deterministic Audit-Readiness Engine (`GET /api/v1/readiness`)
-- Cached in DynamoDB `ORG#<org_id>#READINESS` / `CYCLE#<year>` (TTL 300s), invalidated on any write to SGC, courses, relators, suppliers, surveys, CAPA, internal audits, or management reviews.
+- Read the current year from the DynamoDB cache at `ORG#<org_id>#READINESS` / `CYCLE#<year>#v2` (TTL 300s), invalidated on any write to SGC, courses, relators, suppliers, surveys, CAPA, internal audits, or management reviews.
 - Computes weighted score `0..=100` across Clauses 4–10:
   - **Cl. 4–6 (15 pts):** Onboarding completed (5), approved `POL-01` & `MTZ-01` (5), `quality_objectives` configured (5).
   - **Cl. 7 (20 pts):** % of active relators with `status = 'habilitado'` (12), % of critical suppliers with valid annual evaluation (8).
-  - **Cl. 8 (25 pts):** % of closed/active `course_runs` in current year with complete 6-item Clause 8 checklist (25).
+  - **Cl. 8 (25 pts):** Share of all executions starting in the selected year satisfying [the six checks](02-courses-diplomas.md). The gap links to `/cursos?year=YYYY&incomplete=true`. Historical and future cycles and annual exports compute readiness directly from PostgreSQL.
   - **Cl. 9 (20 pts):** Participant surveys collected (6), completed Internal Audit for current year (7), approved Management Review for current year (7).
   - **Cl. 10 (20 pts):** Zero overdue open CAPAs (12), zero overdue efficacy checks (8).
 - Traffic light: `verde` (`>= 85`), `amarillo` (`60..=84`), `rojo` (`< 60`).
@@ -49,7 +49,7 @@ Strict state machine for `non_conformities`:
   - `POST /api/public/audit-room/{token}/unlock`: Body `{ "pin": "123456" }`.
     - Rate-limited via DynamoDB (`RATELIMIT#audit_pin#<token_hash>`, max 5 attempts per 15 min → `429 RATE_LIMITED`).
     - Verifies Argon2id PIN (`403 INVALID_PIN` on mismatch).
-    - Returns complete **read-only Clauses 4–10 Evidence Bundle**: organization summary, approved *Lista Maestra* (`sgc_documents`), `course_runs` with 6-item checklists, `relators` & `suppliers` status, `kpis` & survey summary, `non_conformities` (CAPAs), `internal_audits`, `management_reviews`, and chronological `audit_events` timeline from DynamoDB!
+    - Returns complete **read-only Clauses 4–10 Evidence Bundle**: organization summary, approved *Lista Maestra* (`sgc_documents`), `course_runs` containing nested `course_run`, `course`, optional `relator`, counts and a 6-item `checklist`, `relators` & `suppliers` status, `kpis` & survey summary, `non_conformities` (CAPAs), `internal_audits`, `management_reviews`, and chronological `audit_events` timeline from DynamoDB!
 
 ---
 
