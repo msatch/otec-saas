@@ -540,7 +540,7 @@ export function SelfAssessmentPage() {
                     to="/onboarding"
                     endIcon={<ArrowForwardIcon />}
                   >
-                    Probar OTEC Al Día gratis por 14 días (2 cursos)
+                    Probar Folio OTEC gratis por 14 días (2 cursos)
                   </Button>
                 </Stack>
               </Stack>

@@ -55,9 +55,9 @@ export const theme = createTheme(
       },
       divider: colors.border,
       action: {
-        hover: 'rgba(15, 23, 42, 0.035)',
+        hover: 'rgba(16, 47, 56, 0.04)',
         selected: colors.brand.light,
-        focus: 'rgba(30, 64, 175, 0.12)',
+        focus: 'rgba(18, 90, 101, 0.14)',
         disabled: colors.inkMuted,
         disabledBackground: colors.surfaceSubtle,
       },
@@ -68,38 +68,40 @@ export const theme = createTheme(
     typography: {
       fontFamily: fonts.sans,
       h1: {
-        fontSize: '2rem',
-        fontWeight: 700,
-        lineHeight: 1.2,
-        letterSpacing: '-0.025em',
+        fontFamily: fonts.display,
+        fontSize: '2.125rem',
+        fontWeight: 600,
+        lineHeight: 1.18,
+        letterSpacing: '-0.02em',
         textWrap: 'balance',
       },
       h2: {
+        fontFamily: fonts.display,
         fontSize: '1.75rem',
-        fontWeight: 700,
+        fontWeight: 600,
         lineHeight: 1.22,
-        letterSpacing: '-0.022em',
+        letterSpacing: '-0.018em',
         textWrap: 'balance',
       },
       h3: {
         fontSize: '1.625rem',
-        fontWeight: 700,
+        fontWeight: 600,
         lineHeight: 1.22,
-        letterSpacing: '-0.02em',
+        letterSpacing: '-0.018em',
         fontVariantNumeric: 'tabular-nums',
       },
       h4: {
-        fontSize: '1.375rem',
-        fontWeight: 700,
-        lineHeight: 1.28,
-        letterSpacing: '-0.018em',
+        fontSize: '1.5rem',
+        fontWeight: 600,
+        lineHeight: 1.26,
+        letterSpacing: '-0.015em',
         textWrap: 'balance',
       },
       h5: {
         fontSize: '1.125rem',
         fontWeight: 600,
         lineHeight: 1.32,
-        letterSpacing: '-0.014em',
+        letterSpacing: '-0.012em',
         textWrap: 'balance',
       },
       h6: {
@@ -114,12 +116,12 @@ export const theme = createTheme(
         lineHeight: 1.45,
       },
       subtitle2: {
-        fontSize: '0.84375rem',
+        fontSize: '0.875rem',
         fontWeight: 600,
         lineHeight: 1.42,
       },
       body1: {
-        fontSize: '0.9375rem',
+        fontSize: '1rem',
         lineHeight: 1.55,
       },
       body2: {
@@ -131,11 +133,12 @@ export const theme = createTheme(
         lineHeight: 1.45,
       },
       overline: {
+        fontFamily: fonts.mono,
         fontSize: '0.75rem',
-        fontWeight: 600,
+        fontWeight: 500,
         lineHeight: 1.4,
         letterSpacing: '0.04em',
-        textTransform: 'none',
+        textTransform: 'uppercase',
       },
       button: {
         fontSize: '0.875rem',
@@ -167,8 +170,8 @@ export const theme = createTheme(
             borderRadius: radii.sm,
             textTransform: 'none',
             fontWeight: 600,
-            minHeight: 36,
-            padding: '6px 14px',
+            minHeight: 38,
+            padding: '7px 15px',
             transition: `background-color ${motion.fast}, border-color ${motion.fast}, color ${motion.fast}, transform ${motion.fast}`,
             '&:active:not(:disabled)': {
               transform: 'translateY(0.5px)',
@@ -180,16 +183,16 @@ export const theme = createTheme(
             fontSize: '0.8125rem',
           },
           sizeLarge: {
-            minHeight: 42,
-            padding: '9px 18px',
+            minHeight: 44,
+            padding: '10px 20px',
             fontSize: '0.9375rem',
           },
           outlined: {
             borderColor: colors.borderStrong,
             backgroundColor: colors.surface,
             '&:hover': {
-              backgroundColor: colors.surfaceSubtle,
-              borderColor: '#94A3B8',
+              backgroundColor: colors.canvas,
+              borderColor: colors.inkSecondary,
             },
           },
           outlinedPrimary: {
@@ -245,10 +248,29 @@ export const theme = createTheme(
         styleOverrides: {
           root: {
             backgroundImage: 'none',
+            borderRadius: radii.md,
           },
           outlined: {
             borderColor: colors.border,
-            boxShadow: shadows.card,
+            boxShadow: shadows.none,
+          },
+        },
+      },
+      MuiMenu: {
+        styleOverrides: {
+          paper: {
+            borderRadius: radii.md,
+            border: `1px solid ${colors.border}`,
+            boxShadow: shadows.elevated,
+          },
+        },
+      },
+      MuiPopover: {
+        styleOverrides: {
+          paper: {
+            borderRadius: radii.md,
+            border: `1px solid ${colors.border}`,
+            boxShadow: shadows.elevated,
           },
         },
       },
@@ -294,6 +316,7 @@ export const theme = createTheme(
         styleOverrides: {
           paper: {
             backgroundImage: 'none',
+            borderRadius: 0,
             borderColor: colors.border,
           },
           paperAnchorRight: {
@@ -314,33 +337,33 @@ export const theme = createTheme(
           },
           colorSuccess: {
             backgroundColor: colors.emerald.light,
-            color: colors.emerald.dark,
+            color: colors.emerald.main,
             border: `1px solid ${colors.emerald.border}`,
-            '& .MuiChip-icon': { color: colors.emerald.dark },
+            '& .MuiChip-icon': { color: colors.emerald.main },
           },
           colorWarning: {
             backgroundColor: colors.amber.light,
-            color: colors.amber.dark,
+            color: colors.amber.main,
             border: `1px solid ${colors.amber.border}`,
-            '& .MuiChip-icon': { color: colors.amber.dark },
+            '& .MuiChip-icon': { color: colors.amber.main },
           },
           colorError: {
             backgroundColor: colors.coral.light,
-            color: colors.coral.dark,
+            color: colors.coral.main,
             border: `1px solid ${colors.coral.border}`,
-            '& .MuiChip-icon': { color: colors.coral.dark },
+            '& .MuiChip-icon': { color: colors.coral.main },
           },
           colorInfo: {
             backgroundColor: colors.info.light,
             color: colors.info.dark,
             border: `1px solid ${colors.info.border}`,
-            '& .MuiChip-icon': { color: colors.info.dark },
+            '& .MuiChip-icon': { color: colors.info.main },
           },
           colorPrimary: {
             backgroundColor: colors.brand.light,
             color: colors.brand.dark,
             border: `1px solid ${colors.brand.border}`,
-            '& .MuiChip-icon': { color: colors.brand.dark },
+            '& .MuiChip-icon': { color: colors.brand.main },
           },
           outlined: {
             '&.MuiChip-colorDefault': {
@@ -442,7 +465,7 @@ export const theme = createTheme(
               borderColor: colors.borderStrong,
             },
             '&:hover .MuiOutlinedInput-notchedOutline': {
-              borderColor: '#94A3B8',
+              borderColor: colors.inkSecondary,
             },
             '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
               borderColor: colors.brand.main,
@@ -481,7 +504,8 @@ export const theme = createTheme(
           },
           indicator: {
             height: 2,
-            borderRadius: 2,
+            borderRadius: 0,
+            backgroundColor: colors.brand.main,
           },
         },
       },
@@ -529,6 +553,7 @@ export const theme = createTheme(
         styleOverrides: {
           tooltip: {
             backgroundColor: colors.ink,
+            color: colors.canvas,
             fontSize: '0.75rem',
             fontWeight: 500,
             padding: '6px 10px',

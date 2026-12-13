@@ -133,10 +133,10 @@ impl PageBuilder {
             815,
             "F1",
             8,
-            "0.42 0.47 0.54",
-            "OTEC Al Día — Informe de Autodiagnóstico NCh 2728:2015",
+            "0.314 0.392 0.416",
+            "Folio OTEC - Informe de Autodiagnóstico NCh 2728:2015",
         );
-        self.draw_line(48, 808, 547, 808, "0.85 0.88 0.92");
+        self.draw_line(48, 808, 547, 808, "0.859 0.878 0.859");
     }
 
     fn draw_rect(&mut self, x: i32, y: i32, w: i32, h: i32, rgb: &str) {
@@ -167,15 +167,16 @@ impl PageBuilder {
 pub fn render_self_assessment_pdf(data: &SelfAssessmentPdfData<'_>) -> Vec<u8> {
     let mut pb = PageBuilder::new();
 
-    // Header banner (navy #0F172A)
-    pb.draw_rect(0, 760, 595, 82, "0.06 0.09 0.16");
+    // Header banner (Tinta #102F38 + Cobre #AE4C29 accent strip)
+    pb.draw_rect(0, 760, 595, 82, "0.063 0.184 0.220");
+    pb.draw_rect(0, 838, 595, 4, "0.682 0.298 0.161");
     pb.draw_text(
         48,
         808,
         "F2",
         16,
-        "1 1 1",
-        "OTEC Al Día — Informe de Autodiagnóstico NCh 2728:2015",
+        "0.969 0.957 0.925",
+        "Folio OTEC - Informe de Autodiagnóstico NCh 2728:2015",
     );
     let date_str = data.generated_at.format("%d/%m/%Y %H:%M UTC").to_string();
     pb.draw_text(
@@ -352,14 +353,14 @@ pub fn render_self_assessment_pdf(data: &SelfAssessmentPdfData<'_>) -> Vec<u8> {
     // Call-to-action footer box
     pb.ensure_space(56);
     pb.y -= 6;
-    pb.draw_rect(48, pb.y - 42, 499, 46, "0.06 0.09 0.16");
+    pb.draw_rect(48, pb.y - 42, 499, 46, "0.063 0.184 0.220");
     pb.draw_text(
         62,
         pb.y - 16,
         "F2",
         10,
-        "1 1 1",
-        "Cierra estas brechas hoy con OTEC Al Día — Prueba Gratis 14 días (hasta 2 cursos completos)",
+        "0.969 0.957 0.925",
+        "Cierra estas brechas hoy con Folio OTEC - Prueba Gratis 14 días (hasta 2 cursos completos)",
     );
     pb.draw_text(
         62,
@@ -394,15 +395,16 @@ pub fn render_audit_export_summary_pdf(
 ) -> Vec<u8> {
     let mut pb = PageBuilder::new();
 
-    pb.draw_rect(0, 760, 595, 82, "0.06 0.09 0.16");
+    pb.draw_rect(0, 760, 595, 82, "0.063 0.184 0.220");
+    pb.draw_rect(0, 838, 595, 4, "0.682 0.298 0.161");
     pb.draw_text(
         48,
         808,
         "F2",
         15,
-        "1 1 1",
+        "0.969 0.957 0.925",
         &format!(
-            "OTEC Al Día — Resumen Ejecutivo Evidencias NCh 2728:2015 ({})",
+            "Folio OTEC - Resumen Ejecutivo Evidencias NCh 2728:2015 ({})",
             report.year
         ),
     );

@@ -1,87 +1,94 @@
 import type { SxProps, Theme } from '@mui/material/styles';
 
 /**
- * OTEC Al Día — Quality Command Center Design Tokens
- * Grounded in FOUNDATION.md Section 5:
- * - Crisp neutral surfaces (#FFFFFF / #F8FAFC) + subtle secondary neutral layer (#F1F5F9)
- * - Deep slate/navy typography (#0F172A) for live auditor screen-shares
- * - High-contrast semantic audit-readiness colors (Emerald / Amber / Coral, all >= 4.5:1)
- * - Self-hosted IBM Plex Sans + IBM Plex Mono with tabular numerals
+ * Folio OTEC Design Tokens
+ * Tinta (#102F38), Papel (#F7F4EC), Blanco (#FFFFFF), Petróleo (#125A65), y Cobre (#AE4C29).
+ * Superficies planas, bordes de 1 px (#DBE0DB) y radios de 6 px.
+ * Solo los menús y diálogos proyectan sombra (0 8px 24px rgb(16 47 56 / 12%)).
  */
 export const tokens = {
   colors: {
-    canvas: '#F8FAFC',
-    surface: '#FFFFFF',
-    surfaceSubtle: '#F1F5F9',
-    surfaceHover: '#F8FAFC',
-    border: '#E2E8F0',
-    borderStrong: '#CBD5E1',
+    canvas: '#F7F4EC', // Papel — fondo general
+    surface: '#FFFFFF', // Blanco — documentos y tarjetas
+    surfaceSubtle: '#F1EFE6', // Papel sutil — encabezados de tabla y controles secundarios
+    surfaceHover: '#F7F4EC',
+    border: '#DBE0DB', // Divisor de 1 px
+    borderStrong: '#C5CCC6',
 
-    ink: '#0F172A',
-    inkSecondary: '#475569',
-    inkMuted: '#64748B', // >= 4.54:1 on #F8FAFC and 4.76:1 on #FFFFFF
+    ink: '#102F38', // Tinta — texto principal y marca (14.3:1 sobre #FFFFFF)
+    inkSecondary: '#50646A', // Texto secundario (6.3:1 sobre #FFFFFF, 5.7:1 sobre #F7F4EC)
+    inkMuted: '#5A6E74', // Texto atenuado (>= 5.2:1 sobre #FFFFFF y >= 4.7:1 sobre #F7F4EC)
 
+    // Petróleo — acción principal
     brand: {
-      main: '#1E40AF', // 8.72:1 with #FFFFFF
-      dark: '#1E3A8A',
-      light: '#EFF6FF',
-      border: '#BFDBFE',
+      main: '#125A65', // 7.7:1 con #FFFFFF
+      dark: '#0E4750', // 10.3:1 con #FFFFFF
+      light: '#E9F2F3',
+      border: '#B8D4D8',
       contrastText: '#FFFFFF',
     },
 
-    // Emerald Green — Compliant / Vigente / Habilitado / Verde
+    // Cobre — pestaña y acentos de marca (nunca usado para semáforos de estado)
+    accent: {
+      main: '#AE4C29', // 5.4:1 sobre #FFFFFF
+      onInk: '#F59C70', // Cobre sobre fondo Tinta #102F38
+      light: '#FBF1EC',
+      border: '#E9C5B5',
+    },
+
+    // Verde — Completa / Vigente / Habilitado
     emerald: {
-      main: '#047857', // 5.48:1 with #FFFFFF
-      dark: '#065F46', // 7.60:1 on #ECFDF5
+      main: '#047857', // 5.48:1 con #FFFFFF
+      dark: '#065F46', // 7.60:1 sobre #ECFDF5
       light: '#ECFDF5',
       border: '#A7F3D0',
       contrastText: '#FFFFFF',
     },
 
-    // Amber — Expiring Soon / Pending Evidence / Amarillo
+    // Ámbar — Pendiente / Por vencer
     amber: {
-      main: '#B45309', // 5.02:1 with #FFFFFF
-      dark: '#92400E', // 6.80:1 on #FFFBEB
+      main: '#92400E', // 7.1:1 con #FFFFFF
+      dark: '#78350F', // 8.6:1 sobre #FFFBEB
       light: '#FFFBEB',
       border: '#FDE68A',
       contrastText: '#FFFFFF',
     },
 
-    // Coral Red — Missing Required Record / Overdue Action / Rojo
+    // Carmesí — Vencido / Faltante / Acción vencida
     coral: {
-      main: '#BE123C', // 6.34:1 with #FFFFFF
-      dark: '#9F1239', // 7.90:1 on #FFF1F2
+      main: '#9F1239', // 8.4:1 con #FFFFFF
+      dark: '#881337', // 9.5:1 sobre #FFF1F2
       light: '#FFF1F2',
       border: '#FECDD3',
       contrastText: '#FFFFFF',
     },
 
-    // Slate Sky — Read-Only Portal / In Progress / Informational
+    // Petróleo informativo — Portal solo lectura / En progreso
     info: {
-      main: '#0369A1', // 5.93:1 with #FFFFFF
-      dark: '#075985', // 7.45:1 on #F0F9FF
-      light: '#F0F9FF',
-      border: '#BAE6FD',
+      main: '#125A65',
+      dark: '#102F38',
+      light: '#E9F2F3',
+      border: '#B8D4D8',
       contrastText: '#FFFFFF',
     },
   },
 
   fonts: {
+    display: '"Source Serif 4", Georgia, serif',
     sans: '"IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
     mono: '"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
   },
 
   radii: {
     sm: 6,
-    md: 8,
-    lg: 10,
+    md: 6,
+    lg: 6,
   },
 
   shadows: {
     none: 'none',
-    card: '0 1px 2px rgba(15, 23, 42, 0.04)',
-    elevated:
-      '0 12px 32px -6px rgba(15, 23, 42, 0.14), 0 4px 10px -2px rgba(15, 23, 42, 0.06)',
+    card: 'none',
+    elevated: '0 8px 24px rgb(16 47 56 / 12%)',
   },
 
   motion: {
@@ -90,7 +97,14 @@ export const tokens = {
   },
 } as const;
 
-/** Reusable sx for monospace identifiers (RUT, Código SENCE, códigos SGC, diplomas, URLs). */
+/** Reusable sx for Source Serif 4 display / cover titles (weight 600). */
+export const displaySx: SxProps<Theme> = {
+  fontFamily: tokens.fonts.display,
+  fontWeight: 600,
+  letterSpacing: '-0.015em',
+};
+
+/** Reusable sx for monospace identifiers (RUT, Código SENCE, códigos SGC, diplomas, fechas). */
 export const monoSx: SxProps<Theme> = {
   fontFamily: tokens.fonts.mono,
   fontVariantNumeric: 'tabular-nums',

@@ -13,7 +13,7 @@ import {
 import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined';
 import { QrCodeBox } from '@/components/QrCodeBox';
 import type { DiplomaPayload } from '@/domain/nch2728';
-import { monoSx, tokens } from '@/theme/tokens';
+import { displaySx, monoSx, tokens } from '@/theme/tokens';
 
 export interface DiplomaPrintDialogProps {
   open: boolean;
@@ -67,7 +67,7 @@ export function DiplomaPrintDialog({ open, diplomas, onClose }: DiplomaPrintDial
 
                     <Divider flexItem />
 
-                    <Typography variant="h4" sx={{ pt: 0.5 }}>
+                    <Typography variant="h4" sx={{ ...displaySx, pt: 0.5 }}>
                       Certificado de Aprobación
                     </Typography>
 

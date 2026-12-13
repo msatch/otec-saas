@@ -1,6 +1,6 @@
 import { Box, Chip, Container, Stack, Typography } from '@mui/material';
-import VerifiedUserOutlinedIcon from '@mui/icons-material/VerifiedUserOutlined';
 import { Link as RouterLink, Outlet } from 'react-router-dom';
+import { BrandLogo } from '@/components/BrandLogo';
 import { tokens } from '@/theme/tokens';
 
 export function PublicShell() {
@@ -36,23 +36,7 @@ export function PublicShell() {
               alignItems="center"
               sx={{ textDecoration: 'none', color: 'text.primary' }}
             >
-              <Box
-                sx={{
-                  width: 28,
-                  height: 28,
-                  borderRadius: '7px',
-                  bgcolor: tokens.colors.ink,
-                  color: '#34D399',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <VerifiedUserOutlinedIcon sx={{ fontSize: 17 }} />
-              </Box>
-              <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-                OTEC Al Día
-              </Typography>
+              <BrandLogo variant="full" height={24} />
             </Stack>
 
             <Chip
@@ -82,8 +66,7 @@ export function PublicShell() {
       >
         <Container maxWidth="lg">
           <Typography variant="caption" color="text.secondary">
-            OTEC Al Día · Gestión Operacional y Evidencia NCh 2728:2015 con trazabilidad
-            cronológica.
+            Folio OTEC · Gestión de cursos y calidad para OTEC en Chile.
           </Typography>
         </Container>
       </Box>

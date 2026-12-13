@@ -12,11 +12,12 @@ import {
   Stack,
   Typography,
 } from '@mui/material';
-import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import VerifiedUserOutlinedIcon from '@mui/icons-material/VerifiedUserOutlined';
 import { ApiError } from '@/api/client';
 import { api } from '@/api/endpoints';
 import { useAuth } from '@/app/AuthContext';
+import { BrandLogo } from '@/components/BrandLogo';
+import { displaySx } from '@/theme/tokens';
 import { useGoogleIdentityScript } from './useGoogleIdentityScript';
 
 const ENV_FALLBACK_CLIENT_ID: string =
@@ -143,28 +144,17 @@ export function LoginPage() {
     <Box maxWidth={460} mx="auto" mt={{ xs: 2, sm: 5 }}>
       <Paper variant="outlined" sx={{ p: { xs: 3, sm: 4 } }}>
         <Stack spacing={3} alignItems="center" textAlign="center">
-          <Box
-            sx={{
-              width: 48,
-              height: 48,
-              borderRadius: 2,
-              bgcolor: 'primary.main',
-              color: 'primary.contrastText',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <LockOutlinedIcon />
-          </Box>
+          <BrandLogo variant="full" height={34} />
 
           <Box>
-            <Typography variant="h5" fontWeight={700}>
-              Ingresar a OTEC Al Día
+            <Typography variant="h2" component="h1" sx={{ ...displaySx, fontSize: '1.625rem' }}>
+              Cada curso deja su evidencia.
             </Typography>
-            <Typography variant="body2" color="text.secondary" mt={0.75}>
-              Gestión operacional diaria y cumplimiento NCh 2728:2015 para OTECs y consultores en
-              Chile.
+            <Typography variant="subtitle1" color="text.primary" mt={1}>
+              Ingresar a Folio OTEC
+            </Typography>
+            <Typography variant="body2" color="text.secondary" mt={0.5}>
+              Gestión de cursos y calidad para OTEC en Chile.
             </Typography>
           </Box>
 

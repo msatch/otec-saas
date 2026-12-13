@@ -20,7 +20,7 @@ export function QrCodeBox({ value, label, size = 176 }: QrCodeBoxProps) {
     QRCode.toDataURL(value, {
       width: size,
       margin: 2,
-      color: { dark: '#0F172A', light: '#FFFFFF' },
+      color: { dark: tokens.colors.ink, light: '#FFFFFF' },
     })
       .then((url) => {
         if (!cancelled) setDataUrl(url);

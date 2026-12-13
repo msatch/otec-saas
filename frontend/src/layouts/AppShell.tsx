@@ -40,6 +40,7 @@ import LogoutIcon from '@mui/icons-material/Logout';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/AuthContext';
 import { TenantProvider, useTenant } from '@/app/TenantContext';
+import { BrandLogo } from '@/components/BrandLogo';
 import { PlanGatingBanner } from '@/features/billing/PlanGatingBanner';
 import { monoSx, tokens } from '@/theme/tokens';
 
@@ -138,19 +139,19 @@ function AppShellInner() {
               fontWeight: 500,
             },
             '&:hover': {
-              bgcolor: 'rgba(15, 23, 42, 0.045)',
+              bgcolor: 'rgba(16, 47, 56, 0.045)',
               color: tokens.colors.ink,
             },
             '&.active': {
-              bgcolor: tokens.colors.surface,
-              borderColor: tokens.colors.border,
-              boxShadow: tokens.shadows.card,
+              bgcolor: tokens.colors.brand.light,
+              borderColor: tokens.colors.brand.border,
               color: tokens.colors.ink,
               '& .MuiListItemIcon-root': {
                 color: tokens.colors.brand.main,
               },
               '& .MuiListItemText-primary': {
                 fontWeight: 600,
+                color: tokens.colors.brand.dark,
               },
             },
           }}
@@ -163,8 +164,11 @@ function AppShellInner() {
   );
 
   const drawer = (
-    <Stack sx={{ height: '100%', bgcolor: tokens.colors.surfaceSubtle }}>
+    <Stack sx={{ height: '100%', bgcolor: tokens.colors.surface }}>
       <Box
+        component={NavLink}
+        to="/"
+        onClick={() => setOpen(false)}
         sx={{
           height: TOPBAR_HEIGHT,
           px: 2,
@@ -172,35 +176,11 @@ function AppShellInner() {
           alignItems: 'center',
           gap: 1.25,
           borderBottom: `1px solid ${tokens.colors.border}`,
+          textDecoration: 'none',
+          color: 'inherit',
         }}
       >
-        <Box
-          sx={{
-            width: 28,
-            height: 28,
-            borderRadius: '7px',
-            bgcolor: tokens.colors.ink,
-            color: '#34D399',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
-          }}
-        >
-          <VerifiedUserOutlinedIcon sx={{ fontSize: 17 }} />
-        </Box>
-        <Box sx={{ minWidth: 0 }}>
-          <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.2 }} noWrap>
-            OTEC Al Día
-          </Typography>
-          <Typography
-            variant="caption"
-            color="text.secondary"
-            sx={{ display: 'block', lineHeight: 1.2 }}
-          >
-            NCh 2728:2015
-          </Typography>
-        </Box>
+        <BrandLogo variant="full" height={24} />
       </Box>
 
       <Box sx={{ flexGrow: 1, overflowY: 'auto', py: 0.5 }}>
