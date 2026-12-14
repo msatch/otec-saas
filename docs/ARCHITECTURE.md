@@ -76,6 +76,7 @@ Prefix `/otec-aldia/${stage}/`:
 | `db/host`, `db/port`, `db/name` | String | CDK `DataConstruct` | RDS endpoint, port `5432`, `otec_aldia` |
 | `db/username` | String | CDK `DataConstruct` | `otec_app` (non-owner `NOBYPASSRLS` runtime role) |
 | `db/password` | SecureString | `scripts/seed-ssm.{sh,ps1}` | Password for runtime role `otec_app` |
+| `db/platform-password` | SecureString | Platform provisioning | Optional credential for the separate `otec_platform` pool |
 | `db/admin-username` | String | CDK `DataConstruct` | `otec_admin` (RDS master & migrations only) |
 | `db/admin-password` | SecureString | `scripts/seed-ssm.{sh,ps1}` | Optional separate password for `otec_admin` (`infra/migration/index.cjs` falls back to `db/password`; RDS uses `db/password`) |
 | `dynamodb/table-name` | String | CDK `DataConstruct` | `otec-aldia-${stage}-core` |
@@ -84,11 +85,15 @@ Prefix `/otec-aldia/${stage}/`:
 | `cloudfront/distribution-id`, `cloudfront/domain-name` | String | CDK `FrontendConstruct` | Distribution ID & domain |
 | `auth/jwt-issuer`, `auth/jwt-audience` | String | CDK `DataConstruct` | Updated via `seed-ssm` after IdP setup |
 | `auth/jwt-secret` | SecureString | `scripts/seed-ssm.{sh,ps1}` | HS256 JWT verification secret (fail-closed if empty) |
+| `auth/google-client-id`, `auth/google-allowed-hd` | String | OAuth setup | Optional client ID and hosted domain |
+| `billing/bsale-json` | SecureString | Billing provisioning | Optional provider configuration |
 | `billing/uf-clp-rate` | String | CDK `DataConstruct` | Default `"38500"` CLP/UF for deterministic CLP display |
 | `billing/flow-api-key`, `billing/flow-secret-key` | SecureString | `scripts/seed-ssm.{sh,ps1}` | Flow.cl merchant key & HMAC webhook secret |
 | `billing/mercado-pago-access-token`, `billing/mercado-pago-webhook-secret` | SecureString | `scripts/seed-ssm.{sh,ps1}` | Mercado Pago access token & `x-signature` HMAC secret |
 
-Local dev: `CONFIG_SOURCE=env` reads equivalent keys from `.env` (see `.env.example`); `CONFIG_SOURCE=ssm` (default in Lambda) reads SSM recursively.
+Local development uses `CONFIG_SOURCE=env` with the equivalent environment variables in `.env.example`. Lambda defaults to SSM. On cold start the API requests only the names from `ENV_KEYS` and `OPTIONAL_ENV_KEYS` in `backend/src/config.rs`. It calls [GetParameters](https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_GetParameters.html) with decryption in batches of up to ten. Missing required parameters stop startup and identify the key. Missing optional parameters retain their defaults. A failed request or an unexpected response name stops startup without logging values.
+
+**Release order for 01A.** Release the named loader first under the existing role, which already permits batch reads. Check fresh API and scheduled Lambda starts, application DB access and the optional platform pool when configured. Confirm only named reads occur before removing recursive permissions in a separate release. Never roll back to the path reader under the narrower policy. Keep the verified named-reader artifact as the rollback target. Separating the RDS master password reference and coordinating rotation are tracked in 01B.
 
 ## 6. API route map (`/api/health` + `/api/v1/*` + `/api/public/*`)
 
