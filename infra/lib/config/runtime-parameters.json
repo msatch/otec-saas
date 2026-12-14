@@ -1,0 +1,28 @@
+{
+  "plain": [
+    "app/environment",
+    "app/cors-allowed-origins",
+    "app/public-base-url",
+    "db/host",
+    "db/port",
+    "db/name",
+    "db/username",
+    "dynamodb/table-name",
+    "s3/evidence-bucket",
+    "auth/jwt-issuer",
+    "auth/jwt-audience",
+    "auth/google-client-id",
+    "auth/google-allowed-hd",
+    "billing/uf-clp-rate"
+  ],
+  "secure": [
+    "db/password",
+    "db/platform-password",
+    "auth/jwt-secret",
+    "billing/flow-api-key",
+    "billing/flow-secret-key",
+    "billing/mercado-pago-access-token",
+    "billing/mercado-pago-webhook-secret",
+    "billing/bsale-json"
+  ]
+}

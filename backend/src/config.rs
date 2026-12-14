@@ -10,7 +10,7 @@ pub enum ConfigError {
     #[error("invalid configuration value for `{0}`")]
     Invalid(&'static str),
     #[error("could not load configuration: {0}")]
-    Load(String),
+    Load(&'static str),
 }
 
 #[derive(Clone)]
@@ -97,6 +97,14 @@ const OPTIONAL_ENV_KEYS: [(&str, &str); 11] = [
     ("app/public-base-url", "APP_PUBLIC_BASE_URL"),
 ];
 
+pub(crate) fn runtime_keys() -> Vec<&'static str> {
+    ENV_KEYS
+        .iter()
+        .chain(&OPTIONAL_ENV_KEYS)
+        .map(|(key, _)| *key)
+        .collect()
+}
+
 impl AppConfig {
     /// `CONFIG_SOURCE=env` reads environment variables; otherwise SSM under `SSM_PREFIX`.
     pub async fn load() -> Result<Self, ConfigError> {
@@ -112,9 +120,9 @@ impl AppConfig {
             let stage = std::env::var("STAGE").unwrap_or_else(|_| "dev".to_owned());
             let prefix =
                 std::env::var("SSM_PREFIX").unwrap_or_else(|_| format!("/otec-aldia/{stage}"));
-            load_parameters(&prefix)
+            load_parameters(&prefix, &runtime_keys())
                 .await
-                .map_err(|e| ConfigError::Load(e.to_string()))?
+                .map_err(ConfigError::Load)?
         };
         Self::from_parameters(&params, dev_auth)
     }
@@ -206,6 +214,25 @@ mod tests {
     }
 
     #[test]
+    fn runtime_names_match_the_cdk_policy_manifest() {
+        #[derive(serde::Deserialize)]
+        struct Parameters {
+            plain: Vec<String>,
+            secure: Vec<String>,
+        }
+        let manifest: Parameters = serde_json::from_str(include_str!(
+            "../../infra/lib/config/runtime-parameters.json"
+        ))
+        .unwrap();
+        let mut names = manifest.plain;
+        names.extend(manifest.secure);
+        names.sort();
+        let mut keys = runtime_keys();
+        keys.sort_unstable();
+        assert_eq!(names, keys);
+    }
+
+    #[test]
     fn parses_full_set() {
         let c = AppConfig::from_parameters(&params(), false).unwrap();
         assert_eq!(c.db_port, 5432);
@@ -231,6 +258,25 @@ mod tests {
         let dbg = format!("{c:?}");
         assert!(!dbg.contains("super-flow-secret"));
         assert!(!dbg.contains("super-mp-secret"));
+    }
+
+    #[tokio::test]
+    async fn runtime_config_keeps_the_platform_pool_optional_and_separate() {
+        let mut p = params();
+        p.insert("db/username".into(), "otec_app".into());
+        let config = AppConfig::from_parameters(&p, false).unwrap();
+        let (app, control) = crate::app::database_pools(&config);
+        assert_eq!(app.connect_options().get_username(), "otec_app");
+        assert!(control.is_none());
+
+        p.insert("db/platform-password".into(), "synthetic-platform".into());
+        let config = AppConfig::from_parameters(&p, false).unwrap();
+        let (app, control) = crate::app::database_pools(&config);
+        assert_eq!(app.connect_options().get_username(), "otec_app");
+        assert_eq!(
+            control.unwrap().connect_options().get_username(),
+            "otec_platform"
+        );
     }
 
     #[test]
