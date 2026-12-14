@@ -56,6 +56,16 @@ pub struct AppState {
     pub team: Arc<TeamService>,
 }
 
+pub(crate) fn database_pools(config: &AppConfig) -> (sqlx::PgPool, Option<sqlx::PgPool>) {
+    let control = (!config.platform_password.is_empty()).then(|| {
+        let mut cfg = config.clone();
+        cfg.db_username = "otec_platform".into();
+        cfg.db_password = config.platform_password.clone();
+        connect_lazy(&cfg)
+    });
+    (connect_lazy(config), control)
+}
+
 pub async fn build_state(config: AppConfig) -> Arc<AppState> {
     let aws = aws_config::load_defaults(aws_config::BehaviorVersion::latest()).await;
     let dynamo = Arc::new(DynamoStore::new(
@@ -66,13 +76,7 @@ pub async fn build_state(config: AppConfig) -> Arc<AppState> {
         aws_sdk_s3::Client::new(&aws),
         config.evidence_bucket.clone(),
     ));
-    let control = (!config.platform_password.is_empty()).then(|| {
-        let mut cfg = config.clone();
-        cfg.db_username = "otec_platform".into();
-        cfg.db_password = config.platform_password.clone();
-        connect_lazy(&cfg)
-    });
-    let pool = connect_lazy(&config);
+    let (pool, control) = database_pools(&config);
     let pg = Arc::new(PgRepository::new(pool.clone()));
     let pg_sgc = Arc::new(PgSgcRepository::new(pool.clone()));
     let pg_courses = Arc::new(PgCourseOpsRepository::new(pool.clone()));
