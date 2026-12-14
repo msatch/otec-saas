@@ -37,7 +37,7 @@ function Put-Param([string]$Name, [string]$Type, [string]$Value) {
 if (-not $DbAdminPassword) { $DbAdminPassword = New-RandomSecret 32 }
 if (-not $DbPassword) { $DbPassword = New-RandomSecret 32 }
 
-# Separate DB credentials: admin (RDS master & scripts/migrate.mjs) vs runtime NOBYPASSRLS otec_app.
+# Separate DB credentials: admin (RDS master & infra/migration/index.cjs) vs runtime NOBYPASSRLS otec_app.
 Put-Param "$p/db/admin-password" 'SecureString' $DbAdminPassword
 Put-Param "$p/db/password" 'SecureString' $DbPassword
 

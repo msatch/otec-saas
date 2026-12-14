@@ -1,0 +1,16 @@
+# DOCOTEC · Correos, incorporación y monitoreo
+
+## Activación
+
+1. Aplicar la migración 0008 mediante la función Lambda de migración. El rol de aplicación usa las funciones de platform. El informe ampliado requiere otec_platform y la verificación con llave de acceso existente. Si el rol se creó después de la migración, incluir control.insights en sus permisos de ejecución.
+2. Configurar el origen HTTPS correcto del ambiente en app/public-base-url. En SES de la región de la aplicación, verificar el remitente y configurar la autenticación del dominio. Probar primero con destinatarios de prueba en un ambiente aislado.
+3. Definir las variables de GitHub Actions MAIL_FROM y OPS_ALERT_EMAIL para el despliegue. La segunda recibe una solicitud de confirmación de SNS. Sin ella se puede suscribir al equipo mediante la salida OperationsTopic. Sin acceso de producción en SES, con envíos suspendidos o sin MAIL_FROM, el trabajador mantiene la cola y no envía correos. Antes de habilitarlo revisar los pendientes de las últimas 24 horas. Los más antiguos se omiten.
+4. En un ambiente de prueba, registrar una cuenta, crear un OTEC e invitar a otra dirección. Verificar que la aceptación exige la cuenta correspondiente. Comprobar aceptación, entrega, rebote y reclamo usando el simulador de SES. Confirmar que la suscripción de operaciones recibe alertas. No habilitar producción sin revisar el acceso de red a PostgreSQL y las cuotas regionales de envío.
+
+## Funcionamiento
+
+- Cada cinco minutos EventBridge invoca el trabajador de la API. Toma hasta 20 mensajes por ejecución. Los cambios de registro, creación de OTEC, invitación y cobro se encolan en la misma transacción. Los recordatorios de inactividad, prueba, auditoría y gracia se calculan desde los registros vigentes.
+- El destinatario de invitaciones debe ingresar con la misma cuenta Google y aceptar en Mis OTEC. El enlace no contiene credenciales. Los recordatorios opcionales respetan Mi perfil. La confirmación de pago va al correo de facturación. El envío del DTE sigue a cargo del emisor tributario.
+- La cola registra el intento antes de llamar a SES. Una aceptación no equivale a entrega. Ante un resultado incierto o un proceso interrumpido revisar el identificador del mensaje y las notificaciones de SES antes de considerar otro envío. No se reintentan automáticamente los envíos ambiguos. Un rebote o reclamo bloquea envíos posteriores a esa dirección. El panel permite ver el estado en Correos.
+- CloudWatch publica alarmas por errores y limitación de Lambda, CPU de RDS y problemas de procesamiento. Incidencias reúne pagos rechazados, trabajos demorados, errores de correo y siete días sin actividad. Verificar el estado real antes de contactar a un cliente.
+- Los gráficos resumen seis meses en hora de Santiago. La conversión considera OTEC cuya prueba terminó y que registran algún pago aprobado. La pérdida mensual considera los OTEC con cobertura pagada hace un mes y sin acceso vigente o en gracia hoy. La actividad mide escrituras en ejecuciones de cursos, documentos SGC y no conformidades desde esta migración. Los registros antiguos sin actividad observada requieren verificación. El origen es opcional, declarado por el creador y se conserva la primera respuesta. El CSV incluye la página visible (hasta 50 filas).

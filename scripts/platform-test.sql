@@ -86,3 +86,39 @@ begin
  if not exists(select from memberships where user_id=v and organization_id=o) then raise exception 'not linked'; end if;
 end $$;
 rollback;
+BEGIN;
+DO $$ DECLARE u uuid:=gen_random_uuid();o uuid:=gen_random_uuid();i uuid; event_id uuid; msg record;
+BEGIN
+ INSERT INTO users(id,email,idp_subject) VALUES(u,'owner@example.com','google:events');
+ INSERT INTO organizations(id,slug,legal_name,rut,created_by_user_id,trial_ends_at) VALUES(o,'piloto','Piloto','1-9',u,now()+interval '2 days');
+ INSERT INTO memberships(organization_id,user_id,email,role) VALUES(o,u,'owner@example.com','owner');
+ SELECT id INTO i FROM platform.invite(o,u,'team@example.com','consultant');
+ PERFORM platform.schedule_mail(); PERFORM platform.schedule_mail();
+ IF (SELECT count(*) FROM platform.mail WHERE kind='trial12' AND org=o)<>1 THEN RAISE EXCEPTION 'duplicate or missing trial reminder'; END IF;
+ IF NOT EXISTS(SELECT FROM platform.mail WHERE kind='invite' AND org=o) THEN RAISE EXCEPTION 'invitation'; END IF;
+ FOR msg IN SELECT * FROM platform.take_mail() LOOP
+  event_id:=msg.mid;
+  PERFORM platform.delivery(event_id,'test-msg','delivered');
+  PERFORM platform.delivery(event_id,'test-msg','accepted');
+  IF NOT EXISTS(SELECT FROM platform.mail WHERE id=event_id AND state='delivered') THEN RAISE EXCEPTION 'delivery downgrade'; END IF;
+  PERFORM platform.delivery(event_id,'test-msg','complaint');
+  IF EXISTS(SELECT FROM platform.take_mail() t WHERE t.address=msg.address) THEN RAISE EXCEPTION 'complaint suppression'; END IF;
+ END LOOP;
+ IF event_id IS NULL THEN RAISE EXCEPTION 'nothing claimed'; END IF;
+ INSERT INTO control.operators(uid,subject) VALUES(u,'google:events');
+ IF control.insights(u,'timeline','Piloto',0)::jsonb#>>'{rows,0,legal_name}' IS DISTINCT FROM 'Piloto' THEN RAISE EXCEPTION 'timeline'; END IF;
+ IF jsonb_array_length(control.insights(u,'issues','',0)::jsonb->'series')<>6 THEN RAISE EXCEPTION 'monthly trend'; END IF;
+END $$;
+ROLLBACK;
+BEGIN;
+DO $$ DECLARE u uuid:=gen_random_uuid();o uuid:=gen_random_uuid();msg record;
+BEGIN
+ INSERT INTO users(id,email,idp_subject) VALUES(u,'audit@example.com','google:audit');
+ INSERT INTO organizations(id,slug,legal_name,rut,next_audit_date) VALUES(o,'revision','Revisión','1-9',current_date+10);
+ INSERT INTO memberships(organization_id,user_id,email,role) VALUES(o,u,'audit@example.com','owner');
+ PERFORM platform.schedule_mail();
+ UPDATE platform.mail SET state='suppressed' WHERE kind<>'audit';
+ SELECT * INTO STRICT msg FROM platform.take_mail();
+ IF msg.owner_id IS DISTINCT FROM u OR msg.tenant IS DISTINCT FROM o THEN RAISE EXCEPTION 'audit scope'; END IF;
+END $$;
+ROLLBACK;

@@ -95,7 +95,7 @@ async fn panel(
                 .await
                 .map_err(denied)?;
         }
-        let result = sqlx::query_scalar::<_, String>("select control.dashboard($1,$2,$3,$4)")
+        let result = sqlx::query_scalar::<_, String>("select control.insights($1,$2,$3,$4)")
             .bind(uid)
             .bind(input["section"].as_str().unwrap_or("users"))
             .bind(input["q"].as_str().unwrap_or(""))

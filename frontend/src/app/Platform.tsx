@@ -3,6 +3,8 @@ import { useState, useEffect } from 'react';
 import { Navigate } from 'react-router-dom';
 import {
   Alert,
+  Box,
+  LinearProgress,
   Button,
   Container,
   Paper,
@@ -31,9 +33,24 @@ const sections = {
   memberships: 'Membresías',
   organizations: 'OTECs',
   payments: 'Suscripciones y pagos',
-  history: 'Actividad',
+  timeline: 'Ciclo de suscripción',
+  issues: 'Incidencias',
+  activity: 'Uso y adquisición',
+  mail: 'Correos',
+  history: 'Historial',
 };
 const labels: Record<string, string> = {
+  churn: 'Pérdida mensual (%)',
+  conversion: 'Conversión de prueba (%)',
+  renewals: 'Renovaciones en 7 días',
+  failures: 'Cuotas rechazadas (30 días)',
+  last_event: 'Última actividad',
+  onboarding_completed_at: 'Configuración completada',
+  channel: 'Origen',
+  issue: 'Incidencia',
+  since: 'Fecha',
+  kind: 'Tipo',
+  recipient: 'Destinatario',
   paying: 'OTECs pagando',
   payers: 'RUTs facturados vigentes',
   billing_rut: 'RUT de facturación',
@@ -80,9 +97,79 @@ const labels: Record<string, string> = {
   action: 'Acción',
   details: 'Detalle',
 };
-type Report = { metrics: Record<string, number>; rows: Record<string, string | boolean | null>[] };
+type Month = { month: string; income: number; customers: number };
+type Report = {
+  series: Month[];
+  metrics: Record<string, number | null>;
+  rows: Record<string, string | number | boolean | null>[];
+};
+function Trend({ series, field }: { series: Month[]; field: 'income' | 'customers' }) {
+  const max = Math.max(1, ...series.map((x) => x[field]));
+  return (
+    <Paper variant="outlined" sx={{ flex: 1, p: 2 }}>
+      <Typography variant="subtitle1" fontWeight={700}>
+        {field === 'income' ? 'Ingresos mensuales (CLP)' : 'OTECs con pago vigente'}
+      </Typography>
+      {series.map((x) => (
+        <Stack key={x.month} direction="row" spacing={1.5} alignItems="center" py={0.5}>
+          <Typography variant="caption">{x.month}</Typography>
+          <LinearProgress
+            variant="determinate"
+            color={field === 'income' ? 'primary' : 'success'}
+            value={(100 * x[field]) / max}
+            sx={{ flex: 1, height: 9, borderRadius: 1 }}
+          />
+          <Box minWidth={78} textAlign="right">
+            {x[field].toLocaleString('es-CL')}
+          </Box>
+        </Stack>
+      ))}
+    </Paper>
+  );
+}
+function downloadCsv(rows: unknown[][], name: string) {
+  const cell = (v: unknown) => {
+    const raw = String(v ?? '');
+    const safe = /^[\s]*[=+@-]/.test(raw) ? "'" + raw : raw;
+    return '"' + safe.replace(/"/g, '""') + '"';
+  };
+  const content = rows.map((r) => r.map(cell).join(';')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff', content], { type: 'text/csv;charset=utf-8;' }));
+  a.download = name + '.csv';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+const words: Record<string, string> = {
+  search: 'Buscador',
+  consultant: 'Consultor',
+  referral: 'Recomendación',
+  social: 'Redes sociales',
+  other: 'Otro',
+  welcome: 'Bienvenida',
+  setup: 'Configuración',
+  invite: 'Invitación',
+  inactive: 'Inactividad',
+  trial7: 'Primera semana',
+  trial12: 'Fin de prueba',
+  audit: 'Auditoría',
+  grace: 'Fin de gracia',
+  paid: 'Pago recibido',
+  cancelled: 'Cancelación',
+  failed: 'Cobro rechazado',
+  sending: 'En envío',
+  queued: 'En cola',
+  delivered: 'Entregado',
+  accepted: 'Aceptado',
+  bounced: 'Rebote',
+  complaint: 'Reclamo',
+  rejected: 'Rechazado',
+  uncertain: 'Por verificar',
+  suppressed: 'Omitido',
+};
+
 const call = <T,>(body: object) => apiData<T>('/platform/admin', { method: 'POST', body });
-function display(value: string | boolean | null) {
+function display(value: string | number | boolean | null) {
   if (typeof value === 'boolean') return value ? 'Suspendido' : 'Sin suspensión';
   if (typeof value === 'string' && /^\d{4}-\d\d-\d\dT/.test(value))
     return new Date(value).toLocaleString('es-CL');
@@ -161,10 +248,19 @@ export function Platform() {
               {Object.entries(report.metrics).map(([key, value]) => (
                 <Paper variant="outlined" key={key} sx={{ p: 2, flex: 1 }}>
                   <Typography color="text.secondary">{labels[key]}</Typography>
-                  <Typography variant="h5">{value.toLocaleString('es-CL')}</Typography>
+                  <Typography variant="h5">{value?.toLocaleString('es-CL') ?? '—'}</Typography>
                 </Paper>
               ))}
             </Stack>
+            <Stack direction={{ xs: 'column', md: 'row' }} gap={2}>
+              <Trend field="income" series={report.series} />
+              <Trend field="customers" series={report.series} />
+            </Stack>
+            <Typography variant="caption">
+              La conversión considera pruebas terminadas. La pérdida mensual compara los OTEC con
+              pago vigente hace un mes con los que hoy no tienen acceso activo ni período de gracia.
+              — indica que no hay base de cálculo.
+            </Typography>
             <Tabs variant="scrollable" value={section} onChange={(_, key) => void load(key, 0)}>
               {Object.entries(sections).map(([key, label]) => (
                 <Tab key={key} disabled={busy} value={key} label={label} />
@@ -179,6 +275,20 @@ export function Platform() {
               />
               <Button disabled={busy} onClick={() => void load(section, 0)}>
                 Actualizar
+              </Button>
+              <Button
+                disabled={busy || !report.rows.length}
+                onClick={() =>
+                  downloadCsv(
+                    [
+                      keys.map((k) => labels[k] ?? k),
+                      ...report.rows.map((row) => keys.map((k) => row[k])),
+                    ],
+                    section + '-' + offset,
+                  )
+                }
+              >
+                Exportar CSV de esta página
               </Button>
             </Stack>
             <Paper variant="outlined" sx={{ overflow: 'auto' }}>
@@ -196,9 +306,13 @@ export function Platform() {
                     <TableRow key={i}>
                       {keys.map((k) => (
                         <TableCell key={k}>
-                          {['role', 'state', 'status'].includes(k) && row[k]
+                          {(['role', 'status'].includes(k) ||
+                            (k === 'state' && section !== 'mail')) &&
+                          row[k]
                             ? paymentLabel(String(row[k]))
-                            : display(row[k])}
+                            : ['channel', 'kind', 'state'].includes(k)
+                              ? (words[String(row[k])] ?? display(row[k]))
+                              : display(row[k])}
                         </TableCell>
                       ))}
                       <TableCell>

@@ -36,21 +36,14 @@ export class DataConstruct extends Construct {
       description: 'OTEC Al Dia RDS',
       allowAllOutbound: false,
     });
-    if (!config.vpcIsolated) {
-      this.dbSecurityGroup.addIngressRule(
-        ec2.Peer.ipv4(config.dbAllowedCidr),
-        ec2.Port.tcp(5432),
-        'PostgreSQL access (SSL enforced via rds.force_ssl=1)',
-      );
-    }
-
     this.database = new rds.DatabaseInstance(this, 'Postgres', {
       instanceIdentifier: `${prefix(config.stage)}-pg`,
       engine: rds.DatabaseInstanceEngine.postgres({ version: rds.PostgresEngineVersion.VER_16 }),
       instanceType: ec2.InstanceType.of(ec2.InstanceClass.T4G, ec2.InstanceSize.MICRO),
       vpc,
-      vpcSubnets: { subnetType: config.vpcIsolated ? ec2.SubnetType.PRIVATE_ISOLATED : ec2.SubnetType.PUBLIC },
-      publiclyAccessible: !config.vpcIsolated,
+      // Retain the existing RDS subnet group. No public IP and only Lambda SG ingress.
+      vpcSubnets: { subnetType: ec2.SubnetType.PUBLIC },
+      publiclyAccessible: false,
       securityGroups: [this.dbSecurityGroup],
       parameterGroup,
       databaseName: 'otec_aldia',
@@ -109,9 +102,9 @@ export class DataConstruct extends Construct {
       'db/host': this.database.dbInstanceEndpointAddress,
       'db/port': this.database.dbInstanceEndpointPort,
       'db/name': 'otec_aldia',
-      // Runtime Lambda uses non-owner NOBYPASSRLS role provisioned by scripts/migrate.mjs.
+      // Runtime Lambda uses non-owner NOBYPASSRLS role provisioned by the migration Lambda.
       'db/username': 'otec_app',
-      // Admin/migration role used exclusively by RDS master & scripts/migrate.mjs.
+      // Admin/migration role used exclusively by RDS master & the migration Lambda.
       'db/admin-username': 'otec_admin',
       'dynamodb/table-name': this.table.tableName,
       's3/evidence-bucket': this.evidenceBucket.bucketName,

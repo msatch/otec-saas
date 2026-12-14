@@ -52,7 +52,7 @@ put() { # name type value
 [ -z "$DB_ADMIN_PW" ] && DB_ADMIN_PW=$(rand_secret)
 [ -z "$DB_APP_PW" ] && DB_APP_PW=$(rand_secret)
 
-# Separate DB credentials: admin (RDS master & scripts/migrate.mjs) vs runtime NOBYPASSRLS otec_app.
+# Separate DB credentials: admin (RDS master & infra/migration/index.cjs) vs runtime NOBYPASSRLS otec_app.
 put "$P/db/admin-password" SecureString "$DB_ADMIN_PW"
 put "$P/db/password" SecureString "$DB_APP_PW"
 

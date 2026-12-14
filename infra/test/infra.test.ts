@@ -17,8 +17,8 @@ test('single unified prod stack named otec-aldia-prod in us-west-2', () => {
   expect(assembly.stacks.map((s) => s.stackName)).toEqual(['otec-aldia-prod']);
 });
 
-test('network: no NAT gateways and 2 gateway endpoints', () => {
-  template.resourceCountIs('AWS::EC2::NatGateway', 0);
+test('network: one NAT gateway and 2 gateway endpoints', () => {
+  template.resourceCountIs('AWS::EC2::NatGateway', 1);
   template.resourceCountIs('AWS::EC2::VPCEndpoint', 2);
 });
 
@@ -37,10 +37,25 @@ test('data: RDS t4g.micro postgres 16 gp3 + port 5432 SG', () => {
     MasterUserPassword: '{{resolve:ssm-secure:/otec-aldia/prod/db/password}}',
   });
   template.hasResourceProperties('AWS::RDS::DBParameterGroup', { Parameters: { 'rds.force_ssl': '1' } });
-  template.hasResourceProperties('AWS::EC2::SecurityGroup', {
-    SecurityGroupIngress: Match.arrayWith([
-      Match.objectLike({ IpProtocol: 'tcp', FromPort: 5432, ToPort: 5432, CidrIp: '0.0.0.0/0' }),
-    ]),
+  template.hasResourceProperties('AWS::RDS::DBInstance', { PubliclyAccessible: false });
+  const dbGroups = template.findResources('AWS::EC2::SecurityGroup', {
+    Properties: { GroupDescription: 'OTEC Al Dia RDS' },
+  });
+  expect(Object.keys(dbGroups)).toHaveLength(1);
+  expect(Object.values(dbGroups)[0].Properties.SecurityGroupIngress).toBeUndefined();
+  const rules = Object.values(template.findResources('AWS::EC2::SecurityGroupIngress'));
+  expect(rules).toHaveLength(1);
+  const rule = rules[0].Properties;
+  expect(rule.GroupId).toEqual({ 'Fn::GetAtt': [Object.keys(dbGroups)[0], 'GroupId'] });
+  expect(rule).toMatchObject({ IpProtocol: 'tcp', FromPort: 5432, ToPort: 5432 });
+  for (const suffix of ['api', 'migrate']) {
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      FunctionName: 'otec-aldia-prod-' + suffix,
+      VpcConfig: { SecurityGroupIds: [rule.SourceSecurityGroupId], SubnetIds: Match.anyValue() },
+    });
+  }
+  template.hasResourceProperties('AWS::IAM::Policy', {
+    PolicyDocument: { Statement: Match.arrayWith([Match.objectLike({ Action: 'lambda:InvokeFunction' })]) },
   });
 });
 
@@ -167,7 +182,7 @@ test('frontend: CloudFront OAC, SPA function, no global errorResponses, and /api
   });
 });
 
-test('cicd: OIDC role scoped to repo, supports existingOidcProviderArn (context & env), vpcIsolated, and includeCicdOidc=false', () => {
+test('cicd: OIDC role scoped to repo, supports existingOidcProviderArn (context & env), and includeCicdOidc=false', () => {
   template.resourceCountIs('Custom::AWSCDKOpenIdConnectProvider', 1);
   template.hasResourceProperties('AWS::IAM::Role', {
     AssumeRolePolicyDocument: Match.objectLike({
@@ -187,7 +202,7 @@ test('cicd: OIDC role scoped to repo, supports existingOidcProviderArn (context 
   });
 
   const existingArn = 'arn:aws:iam::782070146500:oidc-provider/token.actions.githubusercontent.com';
-  const app2 = new cdk.App({ context: { stage: 'prod', existingOidcProviderArn: existingArn, vpcIsolated: true } });
+  const app2 = new cdk.App({ context: { stage: 'prod', existingOidcProviderArn: existingArn } });
   const t2 = Template.fromStack(createApp(app2, loadConfig(app2.node)).stack);
   t2.resourceCountIs('Custom::AWSCDKOpenIdConnectProvider', 0);
   t2.hasResourceProperties('AWS::EC2::SecurityGroupIngress', {
@@ -359,4 +374,8 @@ test('custom domain: rejects partial domainName / hostedZoneId configuration', (
 
   const onlyZone = new cdk.App({ context: { stage: 'prod', hostedZoneId: 'Z00530712869WM7KVE5T1' } });
   expect(() => loadConfig(onlyZone.node)).toThrow(/domainName and hostedZoneId must be provided together/);
+});
+test('mail feedback and operational alarms', () => {
+  template.resourceCountIs('AWS::SES::ConfigurationSet', 1);
+  template.hasResourceProperties('AWS::CloudWatch::Alarm', { MetricName: 'Errors' });
 });
