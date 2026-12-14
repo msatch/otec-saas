@@ -1,3 +1,6 @@
+import { cpSync } from 'node:fs';
+import { join } from 'node:path';
+import { buildSync } from 'esbuild';
 import * as cdk from 'aws-cdk-lib';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
@@ -42,13 +45,47 @@ export class BackendConstruct extends Construct {
       removalPolicy: config.isProd ? cdk.RemovalPolicy.RETAIN : cdk.RemovalPolicy.DESTROY,
     });
 
-    const lambdaSg = config.vpcIsolated
-      ? new ec2.SecurityGroup(this, 'LambdaSg', {
-          vpc,
-          description: 'OTEC Al Dia API Lambda',
-          allowAllOutbound: true,
-        })
-      : undefined;
+    const lambdaSg = new ec2.SecurityGroup(this, 'LambdaSg', {
+      vpc,
+      description: 'DOCOTEC application and migration functions',
+    });
+    const network = {
+      vpc,
+      vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_WITH_EGRESS },
+      securityGroups: [lambdaSg],
+    };
+    dbSecurityGroup.addIngressRule(lambdaSg, ec2.Port.tcp(5432), 'Private PostgreSQL');
+    const migrations = join(__dirname, '../../../backend/migrations');
+    const migrator = new lambda.Function(this, 'Migrate', {
+      ...network,
+      functionName: `${prefix(config.stage)}-migrate`,
+      runtime: lambda.Runtime.NODEJS_22_X,
+      handler: 'index.handler',
+      timeout: cdk.Duration.minutes(5),
+      environment: { STAGE: config.stage, NODE_EXTRA_CA_CERTS: '/var/runtime/ca-cert.pem' },
+      code: lambda.Code.fromAsset(migrations, {
+        assetHashType: cdk.AssetHashType.OUTPUT,
+        bundling: {
+          image: lambda.Runtime.NODEJS_22_X.bundlingImage,
+          local: {
+            tryBundle(outputDir) {
+              buildSync({
+                entryPoints: [join(__dirname, '../../migration/index.cjs')],
+                outfile: join(outputDir, 'index.js'),
+                platform: 'node', target: 'node22', bundle: true,
+                external: ['@aws-sdk/client-ssm', 'pg-native'],
+              });
+              cpSync(migrations, join(outputDir, 'migrations'), { recursive: true });
+              return true;
+            },
+          },
+        },
+      }),
+    });
+    migrator.addToRolePolicy(new iam.PolicyStatement({
+      actions: ['ssm:GetParameters'],
+      resources: [`arn:${stack.partition}:ssm:${stack.region}:${stack.account}:parameter${sp}/db/*`],
+    }));
 
     this.function = new lambda.Function(this, 'ApiLambda', {
       functionName: `${prefix(config.stage)}-api`,
@@ -59,13 +96,7 @@ export class BackendConstruct extends Construct {
       memorySize: 256,
       timeout: cdk.Duration.seconds(29),
       logGroup,
-      ...(config.vpcIsolated && lambdaSg
-        ? {
-            vpc,
-            vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_ISOLATED },
-            securityGroups: [lambdaSg],
-          }
-        : {}),
+      ...network,
       environment: {
         STAGE: config.stage,
         SSM_PREFIX: sp,
@@ -73,17 +104,6 @@ export class BackendConstruct extends Construct {
         ...(config.publicBaseUrl ? { PUBLIC_BASE_URL: config.publicBaseUrl } : {}),
       },
     });
-
-    if (config.vpcIsolated && lambdaSg) {
-      new ec2.CfnSecurityGroupIngress(this, 'LambdaToDbIngress', {
-        groupId: dbSecurityGroup.securityGroupId,
-        ipProtocol: 'tcp',
-        fromPort: 5432,
-        toPort: 5432,
-        sourceSecurityGroupId: lambdaSg.securityGroupId,
-        description: 'Allow isolated Lambda to reach RDS PostgreSQL',
-      });
-    }
 
     this.function.addToRolePolicy(new iam.PolicyStatement({
       actions: ['ssm:GetParameter', 'ssm:GetParameters', 'ssm:GetParametersByPath'],
@@ -172,6 +192,9 @@ export class BackendConstruct extends Construct {
     const sender = this.node.tryGetContext('mailFrom') || process.env.MAIL_FROM;
     if (sender) {
       this.function.addEnvironment('MAIL_FROM', sender);
+      this.function.addToRolePolicy(new iam.PolicyStatement({
+        actions: ['ses:GetAccount'], resources: ['*'],
+      }));
       this.function.addToRolePolicy(
         new iam.PolicyStatement({
           actions: ['ses:SendEmail'],

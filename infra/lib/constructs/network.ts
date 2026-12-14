@@ -6,7 +6,7 @@ export interface NetworkConstructProps {
   config: EnvConfig;
 }
 
-/** Cost-optimized VPC: no NAT gateways; free S3/DynamoDB gateway endpoints. */
+/** Single NAT for Lambda HTTPS egress; free S3/DynamoDB gateway endpoints. */
 export class NetworkConstruct extends Construct {
   public readonly vpc: ec2.Vpc;
 
@@ -16,10 +16,11 @@ export class NetworkConstruct extends Construct {
     this.vpc = new ec2.Vpc(this, 'Vpc', {
       vpcName: `${prefix(config.stage)}-vpc`,
       maxAzs: 2,
-      natGateways: 0,
+      natGateways: 1,
       subnetConfiguration: [
         { name: 'public', subnetType: ec2.SubnetType.PUBLIC, cidrMask: 24 },
-        { name: 'isolated', subnetType: ec2.SubnetType.PRIVATE_ISOLATED, cidrMask: 24 },
+        // Preserve the deployed subnet logical IDs.
+        { name: 'isolated', subnetType: ec2.SubnetType.PRIVATE_WITH_EGRESS, cidrMask: 24 },
       ],
       gatewayEndpoints: {
         S3: { service: ec2.GatewayVpcEndpointAwsService.S3 },

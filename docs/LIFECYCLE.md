@@ -2,9 +2,9 @@
 
 ## Activación
 
-1. Aplicar la migración 0008 con scripts/migrate.mjs. El rol de aplicación usa las funciones de platform. El informe ampliado requiere otec_platform y la verificación con llave de acceso existente. Si el rol se creó después de la migración, incluir control.insights en sus permisos de ejecución.
+1. Aplicar la migración 0008 mediante la función Lambda de migración. El rol de aplicación usa las funciones de platform. El informe ampliado requiere otec_platform y la verificación con llave de acceso existente. Si el rol se creó después de la migración, incluir control.insights en sus permisos de ejecución.
 2. Configurar el origen HTTPS correcto del ambiente en app/public-base-url. En SES de la región de la aplicación, verificar el remitente y configurar la autenticación del dominio. Probar primero con destinatarios de prueba en un ambiente aislado.
-3. Definir las variables de GitHub Actions MAIL_FROM y OPS_ALERT_EMAIL para el despliegue. La segunda recibe una solicitud de confirmación de SNS. Sin ella se puede suscribir al equipo mediante la salida OperationsTopic. Sin MAIL_FROM el trabajador mantiene la cola y no envía correos. Antes de habilitarlo revisar los pendientes de las últimas 24 horas. Los más antiguos se omiten.
+3. Definir las variables de GitHub Actions MAIL_FROM y OPS_ALERT_EMAIL para el despliegue. La segunda recibe una solicitud de confirmación de SNS. Sin ella se puede suscribir al equipo mediante la salida OperationsTopic. Sin acceso de producción en SES, con envíos suspendidos o sin MAIL_FROM, el trabajador mantiene la cola y no envía correos. Antes de habilitarlo revisar los pendientes de las últimas 24 horas. Los más antiguos se omiten.
 4. En un ambiente de prueba, registrar una cuenta, crear un OTEC e invitar a otra dirección. Verificar que la aceptación exige la cuenta correspondiente. Comprobar aceptación, entrega, rebote y reclamo usando el simulador de SES. Confirmar que la suscripción de operaciones recibe alertas. No habilitar producción sin revisar el acceso de red a PostgreSQL y las cuotas regionales de envío.
 
 ## Funcionamiento

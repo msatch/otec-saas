@@ -39,6 +39,10 @@ export class CicdOidcConstruct extends Construct {
       actions: ['sts:AssumeRole'],
       resources: [`arn:${stack.partition}:iam::${stack.account}:role/cdk-*`],
     }));
+    this.deployRole.addToPolicy(new iam.PolicyStatement({
+      actions: ['lambda:InvokeFunction'],
+      resources: [arn('lambda', `function:${prefix(config.stage)}-migrate`)],
+    }));
     // Frontend sync
     this.deployRole.addToPolicy(new iam.PolicyStatement({
       actions: ['s3:ListBucket', 's3:GetObject', 's3:PutObject', 's3:DeleteObject'],

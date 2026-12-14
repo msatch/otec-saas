@@ -33,9 +33,10 @@ flowchart LR
   U -. "presigned PUT/GET" .-> S3E
 ```
 
-### Network (no NAT Gateway by default)
-- **Default (`vpcIsolated: false`)**: the Lambda runs **outside the VPC** (so it has internet access to SSM/S3/DynamoDB without a ~$32/mo NAT Gateway). RDS sits in public subnets with `publiclyAccessible=true`; because Lambda egress IPs are not fixed, the security group allows 5432 from `0.0.0.0/0`, compensated by `rds.force_ssl=1` (TLS enforced), separate random passwords in SSM SecureString (`db/admin-password` vs `db/password`), and a dedicated non-owner `NOBYPASSRLS` runtime role (`otec_app`). This is a conscious cost/risk trade-off.
-- **`vpcIsolated: true` (recommended for `prod` once revenue allows)**: RDS in private isolated subnets (not public); Lambda attached to the VPC; S3 and DynamoDB via free Gateway endpoints; SSM via an Interface endpoint (~$7/mo). Still no NAT. SG allows 5432 only from the Lambda SG.
+### Private database access
+RDS retains its existing subnet group to avoid moving the live database. Public access is disabled. Only the security group shared by the API and migration Lambdas can reach TCP 5432. TLS is required. GitHub Actions invokes the migration Lambda and checks for function errors.
+
+Both functions use private subnets with a single NAT gateway for outbound HTTPS, including SSM, SES and payment providers. The existing subnet names still contain `isolated` to preserve CloudFormation IDs. S3 and DynamoDB use gateway endpoints. A NAT outage can interrupt external requests across both zones.
 
 ## 3. Backend: Clean / Hexagonal
 
@@ -54,8 +55,8 @@ Rules: `domain` has no I/O crates; `application` depends on `domain`+`ports`; on
 
 - **JWT & Tenant Header**: `Authorization: Bearer <JWT>` (issuer/audience from SSM `auth/jwt-issuer`, `auth/jwt-audience`) + `X-Organization-Id: <uuid>` for multi-org/consultant switching. Roles: `owner`, `quality_coordinator`, `admin`, `consultant`. Consultants only access OTECs linked in `memberships`.
 - **PostgreSQL RLS & Role Separation**:
-  - `otec_admin` (RDS master, password in SSM `db/admin-password`): runs migrations exclusively via `scripts/migrate.mjs`.
-  - `otec_app` (runtime Lambda role, password in SSM `db/password`): provisioned & verified idempotently by `scripts/migrate.mjs` with `NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS` and DML-only grants on `public` (no access to `schema_migrations`).
+  - `otec_admin` (RDS master, password in SSM `db/admin-password`): runs migrations exclusively via `infra/migration/index.cjs`.
+  - `otec_app` (runtime Lambda role, password in SSM `db/password`): provisioned & verified idempotently by `infra/migration/index.cjs` with `NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS` and DML-only grants on `public` (no access to `schema_migrations`).
   - Per request: `BEGIN; SELECT set_config('app.current_organization_id', $1, true), set_config('app.current_user_id', $2, true);` → queries → `COMMIT`. All tenant tables enforce `ENABLE` + `FORCE ROW LEVEL SECURITY`, and repositories also filter by `organization_id` explicitly (defense in depth).
 - **DynamoDB**: keys begin with `ORG#<org_id>` (audit events & readiness cache), `TOKEN#<sha256>` (magic tokens), `RATELIMIT#<scope>#<key>` (counters), or `IDEM#<scope>#...` (webhook & lead idempotency).
   - **IAM least-privilege**: Lambda IAM grants `PutItem`, `GetItem`, `UpdateItem`, `Query`, `BatchGetItem` on the table and `GSI1`. `DeleteItem` and `BatchWriteItem` are deliberately **NOT** granted: `audit_events` are append-only (`ConditionExpression: attribute_not_exists(PK)`), readiness cache invalidates via overwrite marker, `UpdateItem` is used solely for atomic `ADD` rate-limit counters, and TTL handles automatic expiry on tokens/rate-limits/idempotency items.
@@ -76,7 +77,7 @@ Prefix `/otec-aldia/${stage}/`:
 | `db/username` | String | CDK `DataConstruct` | `otec_app` (non-owner `NOBYPASSRLS` runtime role) |
 | `db/password` | SecureString | `scripts/seed-ssm.{sh,ps1}` | Password for runtime role `otec_app` |
 | `db/admin-username` | String | CDK `DataConstruct` | `otec_admin` (RDS master & migrations only) |
-| `db/admin-password` | SecureString | `scripts/seed-ssm.{sh,ps1}` | Optional separate password for `otec_admin` (`migrate.mjs` falls back to `db/password`; RDS uses `db/password`) |
+| `db/admin-password` | SecureString | `scripts/seed-ssm.{sh,ps1}` | Optional separate password for `otec_admin` (`infra/migration/index.cjs` falls back to `db/password`; RDS uses `db/password`) |
 | `dynamodb/table-name` | String | CDK `DataConstruct` | `otec-aldia-${stage}-core` |
 | `s3/evidence-bucket` | String | CDK `DataConstruct` | `otec-aldia-${stage}-evidence-${account}-${region}` |
 | `s3/frontend-bucket` | String | CDK `FrontendConstruct` | Frontend SPA bucket |

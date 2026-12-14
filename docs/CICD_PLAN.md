@@ -7,7 +7,7 @@ Owners: workflows in `.github/workflows/`. This document reflects the active pip
 | Workflow | Trigger | Jobs |
 |---|---|---|
 | `ci.yml` | PR, push (`main`) | **backend-rust**: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`. **infra-cdk**: `npm ci`, `npm run typecheck`, `npm test`, `npx cdk synth -c stage=prod` (`CDK_DEFAULT_REGION=us-west-2`, `LAMBDA_ASSET_PATH=placeholder-lambda`). **frontend-mui**: `npm ci`, `npm run typecheck`, `npm run lint`, `npm test` (Vitest), `npm run build`. **sql-migrations-check**: sequential numbering & non-empty checks on `backend/migrations/*.sql`. **postgres-rls-check**: PostgreSQL 16 service container applies all SQL migrations, provisions `otec_app` (`NOBYPASSRLS`), verifies `ENABLE`/`FORCE ROW LEVEL SECURITY` + policies on every tenant table, and asserts cross-tenant & consultant RLS isolation live under `otec_app`. |
-| `deploy.yml` | push to `main`, `workflow_dispatch` | Single environment (`prod`, `us-west-2`): `build-backend` (`cargo lambda build --release --arm64 --output-format zip`), `build-frontend`, `deploy-infra-and-backend` (`cdk deploy otec-aldia-prod --require-approval never -c stage=prod` + `node scripts/migrate.mjs`), `deploy-frontend` (reads `/otec-aldia/prod/*` SSM params, S3 sync, CloudFront invalidation, smoke test `https://${DOMAIN}/api/health`). |
+| `deploy.yml` | push to `main`, `workflow_dispatch` | Single environment (`prod`, `us-west-2`): `build-backend` (`cargo lambda build --release --arm64 --output-format zip`), `build-frontend`, `deploy-infra-and-backend` (`cdk deploy otec-aldia-prod --require-approval never -c stage=prod` + `the migration Lambda`), `deploy-frontend` (reads `/otec-aldia/prod/*` SSM params, S3 sync, CloudFront invalidation, smoke test `https://${DOMAIN}/api/health`). |
 
 Concurrency group on `prod`; no overlapping deploys.
 
@@ -42,19 +42,19 @@ ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
   --existing-oidc-provider-arn "arn:aws:iam::$ACCOUNT:oidc-provider/token.actions.githubusercontent.com"
 
 # 3. Apply SQL migrations & provision/verify the NOBYPASSRLS otec_app runtime role
-STAGE=prod AWS_REGION="$AWS_REGION" node scripts/migrate.mjs
+aws lambda invoke --function-name otec-aldia-prod-migrate --cli-read-timeout 330 --query FunctionError --output text migration-result.json  # Expect None
 ```
 
 4. In GitHub: set repo variables `AWS_DEPLOY_ROLE_ARN` (from stack output `DeployRoleArn`), `AWS_REGION` (default `us-west-2`), `EXISTING_OIDC_PROVIDER_ARN`, and (once `docotec.cl` nameservers point to Route 53) `CUSTOM_DOMAIN_NAME=docotec.cl` and `ROUTE53_HOSTED_ZONE_ID=Z00530712869WM7KVE5T1`. Run `./scripts/setup-google-oauth.sh` to wire Google OAuth Branding (`DOCOTEC`) + `https://docotec.cl` Web Client into SSM, and rotate `auth/jwt-*` and live Flow.cl / Mercado Pago secrets via `scripts/seed-ssm.{sh,ps1} --force`.
 
 ## 4. Delivery flow
 
-`feature → PR (CI: Rust + Infra + Frontend + SQL/RLS) → main → deploy.yml → otec-aldia-prod (us-west-2) → scripts/migrate.mjs → S3/CloudFront deploy → /api/health smoke test`. Single environment (`prod`) with `deletionProtection`, `RETAIN` policies, PITR, and optional `vpcIsolated`.
+`feature → PR (CI: Rust + Infra + Frontend + SQL/RLS) → main → deploy.yml → otec-aldia-prod (us-west-2) → infra/migration/index.cjs → S3/CloudFront deploy → /api/health smoke test`. Single environment (`prod`) with `deletionProtection`, `RETAIN` policies, PITR, and private RDS access.
 
 ## 5. Migrations & Runtime RLS Role
 
 - `sqlx`-compatible forward-only SQL files in `backend/migrations/NNNN_description.sql` (`0001`–`0004`).
-- Applied during deploy by `node scripts/migrate.mjs`, which:
+- Applied during deploy by `the migration Lambda`, which:
   1. Connects using `db/admin-username` (`otec_admin`) + `db/admin-password`.
   2. Tracks applied files and SHA-256 checksums in `schema_migrations`.
   3. Idempotently creates/updates the runtime role `db/username` (`otec_app`) with `NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS`, password from `db/password`, DML-only grants on `public` tables/sequences, and `REVOKE ALL ON TABLE schema_migrations`.

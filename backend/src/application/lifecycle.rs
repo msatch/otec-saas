@@ -113,6 +113,14 @@ pub async fn drain(s: &AppState) -> Result<(), lambda_http::Error> {
     let Ok(from) = std::env::var("MAIL_FROM") else {
         return Ok(());
     };
+    let account = s.ses.get_account().send().await?;
+    if !mail_enabled(
+        account.production_access_enabled(),
+        account.sending_enabled(),
+    ) {
+        tracing::warn!("SES customer sending paused");
+        return Ok(());
+    }
     let base = s.config.public_base_url.trim_end_matches('/');
     if !base.starts_with("https://") {
         return Err("Configure HTTPS origin before enabling mail".into());
@@ -214,4 +222,15 @@ pub async fn drain(s: &AppState) -> Result<(), lambda_http::Error> {
         }
     }
     Ok(())
+}
+
+fn mail_enabled(production: bool, sending: bool) -> bool {
+    production && sending
+}
+
+#[test]
+fn mail_requires_production_access_and_sending_enabled() {
+    assert!(!mail_enabled(false, true));
+    assert!(!mail_enabled(true, false));
+    assert!(mail_enabled(true, true));
 }

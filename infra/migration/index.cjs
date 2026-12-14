@@ -1,15 +1,8 @@
-#!/usr/bin/env node
-import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const repoRoot = resolve(__dirname, '..');
-const requireFromInfra = createRequire(join(repoRoot, 'infra', 'package.json'));
-const { Client } = requireFromInfra('pg');
+const { createHash } = require('node:crypto');
+const { readdirSync, readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { Client } = require('pg');
+const { SSMClient, GetParametersCommand } = require('@aws-sdk/client-ssm');
 
 const stage = process.env.STAGE || 'prod';
 const region = process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'us-west-2';
@@ -36,13 +29,10 @@ function quoteLiteral(value) {
   return `'${String(value).replace(/'/g, "''")}'`;
 }
 
-function fetchDbParams() {
-  const raw = execFileSync(
-    'aws',
-    ['ssm', 'get-parameters', '--region', region, '--with-decryption', '--names', ...allNames, '--output', 'json'],
-    { encoding: 'utf8' },
+async function fetchDbParams() {
+  const parsed = await new SSMClient({ region }).send(
+    new GetParametersCommand({ Names: allNames, WithDecryption: true }),
   );
-  const parsed = JSON.parse(raw);
   const map = Object.fromEntries((parsed.Parameters || []).map((p) => [p.Name, p.Value]));
   const missingRequired = requiredKeys
     .map((k) => `${prefix}/${k}`)
@@ -155,8 +145,8 @@ async function verifyTenantRls(client) {
 }
 
 async function main() {
-  const { admin, appRole } = fetchDbParams();
-  const client = new Client({ ...admin, ssl: { rejectUnauthorized: false } });
+  const { admin, appRole } = await fetchDbParams();
+  const client = new Client({ ...admin, ssl: { rejectUnauthorized: true } });
   await client.connect();
   try {
     await client.query(`
@@ -170,7 +160,7 @@ async function main() {
     const existing = await client.query('SELECT version, checksum FROM schema_migrations');
     const appliedMap = new Map(existing.rows.map((r) => [r.version, r.checksum]));
 
-    const migrationsDir = join(repoRoot, 'backend', 'migrations');
+    const migrationsDir = join(__dirname, 'migrations');
     const files = readdirSync(migrationsDir)
       .filter((f) => f.endsWith('.sql'))
       .sort((a, b) => a.localeCompare(b));
@@ -212,7 +202,4 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+exports.handler = main;

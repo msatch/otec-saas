@@ -7,9 +7,6 @@ export interface EnvConfig {
   isProd: boolean;
   region: string;
   account?: string;
-  /** false = public subnets only (cheapest MVP); true = also isolated subnets for RDS. */
-  vpcIsolated: boolean;
-  dbAllowedCidr: string;
   existingOidcProviderArn?: string;
   includeCicdOidc: boolean;
   githubRepo: string;
@@ -31,8 +28,6 @@ export function loadConfig(node: Node): EnvConfig {
   if (!/^[a-z0-9-]+$/.test(stage)) throw new Error(`Invalid stage: ${stage}`);
   const requested = String(node.tryGetContext('lambdaAssetPath') ?? process.env.LAMBDA_ASSET_PATH ?? DEFAULT_LAMBDA_PATH);
   const lambdaAssetPath = resolveLambda(requested, stage);
-  const isolated = node.tryGetContext('vpcIsolated');
-  const dbAllowedCidr = String(node.tryGetContext('dbAllowedCidr') ?? '0.0.0.0/0');
   const existingOidcRaw = node.tryGetContext('existingOidcProviderArn') ?? process.env.EXISTING_OIDC_PROVIDER_ARN;
   const existingOidcProviderArn = existingOidcRaw ? String(existingOidcRaw) : undefined;
   const includeCicdRaw = node.tryGetContext('includeCicdOidc');
@@ -77,8 +72,6 @@ export function loadConfig(node: Node): EnvConfig {
     isProd: stage === 'prod',
     region: String(node.tryGetContext('region') ?? process.env.CDK_DEFAULT_REGION ?? 'us-west-2'),
     account: process.env.CDK_DEFAULT_ACCOUNT,
-    vpcIsolated: isolated === true || isolated === 'true',
-    dbAllowedCidr,
     existingOidcProviderArn,
     includeCicdOidc,
     githubRepo,
