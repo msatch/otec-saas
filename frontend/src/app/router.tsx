@@ -63,6 +63,13 @@ function ProtectedAppShell() {
     return <Navigate to={`/ingresar?next=${next}`} replace />;
   }
 
+  if (needsOrganizationSetup && location.pathname === '/mis-otecs') {
+    return (
+      <Box maxWidth={900} mx="auto" p={3}>
+        <MyOtecsHubPage />
+      </Box>
+    );
+  }
   if (needsOrganizationSetup) {
     return <Navigate to="/crear-otec" replace />;
   }

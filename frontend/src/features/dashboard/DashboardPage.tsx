@@ -66,7 +66,7 @@ export function DashboardPage() {
               size="small"
               startIcon={<RocketLaunchOutlinedIcon />}
             >
-              Onboarding
+              Configuración inicial
             </Button>
             <Button
               component={RouterLink}
@@ -90,6 +90,29 @@ export function DashboardPage() {
         }
       />
 
+      {readiness?.gaps[0] && (
+        <Paper variant="outlined" sx={{ p: 3, borderLeft: 4, borderLeftColor: 'primary.main' }}>
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            alignItems={{ sm: 'center' }}
+            justifyContent="space-between"
+            spacing={2}
+          >
+            <Box>
+              <Typography variant="overline">
+                Primera acción recomendada · Cláusula {readiness.gaps[0].clause}
+              </Typography>
+              <Typography variant="h6">{readiness.gaps[0].message}</Typography>
+              <Typography variant="body2" color="text.secondary">
+                Revisa la evidencia faltante. El semáforo se actualiza con los registros de tu OTEC.
+              </Typography>
+            </Box>
+            <Button component={RouterLink} variant="contained" to={readiness.gaps[0].action_route}>
+              Revisar brecha
+            </Button>
+          </Stack>
+        </Paper>
+      )}
       {/* Semáforo NCh 2728 */}
       {readinessQuery.isLoading ? (
         <SectionSkeleton lines={3} />
@@ -117,7 +140,13 @@ export function DashboardPage() {
                   </Box>
                 </Stack>
 
-                <Stack direction="row" spacing={1.25} alignItems="center" flexWrap="wrap" useFlexGap>
+                <Stack
+                  direction="row"
+                  spacing={1.25}
+                  alignItems="center"
+                  flexWrap="wrap"
+                  useFlexGap
+                >
                   <Typography variant="h3" sx={tabularSx}>
                     {readiness.score}%
                   </Typography>
@@ -152,7 +181,11 @@ export function DashboardPage() {
 
           <Box sx={{ p: { xs: 2.5, sm: 3 } }}>
             <Typography variant="subtitle1" sx={{ mb: 1.5 }}>
-              Brechas Prioritarias ({readiness.gaps.length})
+              {readiness.gaps.length === 1
+                ? 'Una brecha prioritaria, indicada arriba'
+                : readiness.gaps.length === 0
+                  ? 'Brechas prioritarias'
+                  : 'Otras brechas prioritarias (' + (readiness.gaps.length - 1) + ')'}
             </Typography>
             {readiness.gaps.length === 0 ? (
               <Alert severity="success">
@@ -160,39 +193,46 @@ export function DashboardPage() {
                 2728:2015.
               </Alert>
             ) : (
-              <List
-                dense
-                disablePadding
-                sx={{
-                  border: `1px solid ${tokens.colors.border}`,
-                  borderRadius: `${tokens.radii.sm}px`,
-                  overflow: 'hidden',
-                }}
-              >
-                {readiness.gaps.map((gap, idx) => (
-                  <ListItemButton
-                    key={`${gap.clause}-${idx}`}
-                    component={RouterLink}
-                    to={gap.action_route}
-                    divider={idx < readiness.gaps.length - 1}
-                    sx={{ py: 1.25, px: 2 }}
-                  >
-                    <ListItemText
-                      primary={gap.message}
-                      primaryTypographyProps={{ fontWeight: 500, color: 'text.primary' }}
-                      secondary={`Cláusula ${gap.clause}: ${CLAUSE_LABELS[gap.clause]}`}
-                    />
-                    <Stack direction="row" spacing={1} alignItems="center" sx={{ ml: 2, flexShrink: 0 }}>
-                      <Chip
-                        size="small"
-                        label={gap.severity === 'high' ? 'Alta' : 'Media'}
-                        color={gap.severity === 'high' ? 'error' : 'warning'}
+              readiness.gaps.length > 1 && (
+                <List
+                  dense
+                  disablePadding
+                  sx={{
+                    border: `1px solid ${tokens.colors.border}`,
+                    borderRadius: `${tokens.radii.sm}px`,
+                    overflow: 'hidden',
+                  }}
+                >
+                  {readiness.gaps.slice(1).map((gap, idx) => (
+                    <ListItemButton
+                      key={`${gap.clause}-${idx}`}
+                      component={RouterLink}
+                      to={gap.action_route}
+                      divider={idx < readiness.gaps.length - 2}
+                      sx={{ py: 1.25, px: 2 }}
+                    >
+                      <ListItemText
+                        primary={gap.message}
+                        primaryTypographyProps={{ fontWeight: 500, color: 'text.primary' }}
+                        secondary={`Cláusula ${gap.clause}: ${CLAUSE_LABELS[gap.clause]}`}
                       />
-                      <ArrowForwardIcon fontSize="small" color="action" />
-                    </Stack>
-                  </ListItemButton>
-                ))}
-              </List>
+                      <Stack
+                        direction="row"
+                        spacing={1}
+                        alignItems="center"
+                        sx={{ ml: 2, flexShrink: 0 }}
+                      >
+                        <Chip
+                          size="small"
+                          label={gap.severity === 'high' ? 'Alta' : 'Media'}
+                          color={gap.severity === 'high' ? 'error' : 'warning'}
+                        />
+                        <ArrowForwardIcon fontSize="small" color="action" />
+                      </Stack>
+                    </ListItemButton>
+                  ))}
+                </List>
+              )
             )}
           </Box>
         </Paper>
@@ -257,7 +297,12 @@ export function DashboardPage() {
                     <Typography variant="h4" sx={tabularSx}>
                       {kpi.actual_value != null ? `${kpi.actual_value.toFixed(1)}%` : 'S/D'}
                     </Typography>
-                    <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
+                    <Stack
+                      direction="row"
+                      justifyContent="space-between"
+                      alignItems="center"
+                      spacing={1}
+                    >
                       <Typography variant="caption" color="text.secondary" sx={tabularSx}>
                         Meta {kpi.operator === 'gte' ? '≥' : '≤'} {kpi.target_value}%
                       </Typography>

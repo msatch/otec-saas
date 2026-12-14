@@ -34,6 +34,7 @@ use crate::application::{AuditTrailService, EvidenceService, HealthService, Orga
 use crate::config::AppConfig;
 
 pub struct AppState {
+    pub ses: aws_sdk_sesv2::Client,
     pub pool: sqlx::PgPool,
     pub control: Option<sqlx::PgPool>,
     pub config: AppConfig,
@@ -166,6 +167,11 @@ pub async fn build_state(config: AppConfig) -> Arc<AppState> {
     ));
 
     Arc::new(AppState {
+        ses: aws_sdk_sesv2::Client::from_conf(
+            aws_sdk_sesv2::config::Builder::from(&aws)
+                .retry_config(aws_config::retry::RetryConfig::disabled())
+                .build(),
+        ),
         pool: pool.clone(),
         control,
         health: HealthService::new(pool, config.environment.clone()),

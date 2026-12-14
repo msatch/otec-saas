@@ -124,9 +124,7 @@ export function OnboardingPage() {
 
   const toggleModality = (mod: Modality) => {
     setValidationError(null);
-    setModalities((prev) =>
-      prev.includes(mod) ? prev.filter((m) => m !== mod) : [...prev, mod],
-    );
+    setModalities((prev) => (prev.includes(mod) ? prev.filter((m) => m !== mod) : [...prev, mod]));
   };
 
   const handleNext = () => {
@@ -170,6 +168,13 @@ export function OnboardingPage() {
         )}
 
         <Paper variant="outlined" sx={{ p: { xs: 2.5, sm: 3.5 } }}>
+          <Alert
+            severity="info"
+            sx={{ mb: 2 }}
+            action={<Button onClick={() => navigate('/')}>Ver diagnóstico</Button>}
+          >
+            Puedes revisar ahora las brechas de tu OTEC y completar la configuración más adelante.
+          </Alert>
           <Stepper activeStep={activeStep} alternativeLabel sx={{ mb: 3.5 }}>
             {STEPS.map((label) => (
               <Step key={label}>

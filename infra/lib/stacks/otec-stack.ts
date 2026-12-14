@@ -32,6 +32,7 @@ export class OtecStack extends cdk.Stack {
       config,
       vpc: this.network.vpc,
       dbSecurityGroup: this.data.dbSecurityGroup,
+      databaseId: this.data.database.instanceIdentifier,
       table: this.data.table,
       evidenceBucket: this.data.evidenceBucket,
     });

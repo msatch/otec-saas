@@ -6,6 +6,7 @@ pub mod billing;
 pub mod capa;
 pub mod consultant;
 pub mod courses;
+pub mod lifecycle;
 pub mod relators;
 pub mod reminders;
 pub mod self_assessment;

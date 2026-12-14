@@ -329,6 +329,7 @@ async fn devices(
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/api/v1/auth/invitations", post(invitations))
+        .route("/api/v1/auth/acquisition", post(acquisition))
         .route("/api/v1/auth/sessions", post(devices))
         .route("/api/v1/auth/nonce", post(issue_nonce))
         .route("/api/v1/auth/google", post(google_login))
@@ -365,4 +366,18 @@ async fn invitations(
     Ok(Json(
         json!({"data":serde_json::from_str::<Value>(&list).map_err(|_|ApiError::Internal)?}),
     ))
+}
+
+async fn acquisition(
+    State(s): Shared,
+    user: AuthenticatedUser,
+    Json(input): Json<Value>,
+) -> Result<Json<Value>, ApiError> {
+    sqlx::query("select platform.attribution($1,$2)")
+        .bind(user.user_id)
+        .bind(input["channel"].as_str().unwrap_or(""))
+        .execute(&s.pool)
+        .await
+        .map_err(|_| ApiError::Unavailable)?;
+    Ok(Json(json!({"data":true})))
 }

@@ -169,6 +169,9 @@ describe('Google OAuth 2.0 / OIDC + BFF JWT session flow', () => {
     expect(mocks.authGoogleLogin).toHaveBeenCalledWith({ credential: 'google.rs256.id.token' });
 
     // 3. New user with 0 memberships is routed to /crear-otec
+    fireEvent.click(await screen.findByRole('button', { name: /Trabajo en un OTEC/i }));
+    expect(screen.queryByLabelText(/Razón Social del OTEC/i)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Administrar mi OTEC/i }));
     expect(await screen.findByText('Registra tu OTEC')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText(/Razón Social del OTEC/i), {

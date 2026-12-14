@@ -38,6 +38,14 @@ async fn dispatch_lambda_event(
     router: axum::Router,
     state: Arc<AppState>,
 ) -> Result<Value, lambda_http::Error> {
+    if payload["task"] == "mail" {
+        application::lifecycle::drain(&state).await?;
+        return Ok(json!({"ok":true}));
+    }
+    if let Some(records) = payload["Records"].as_array() {
+        application::lifecycle::feedback(&state, records).await?;
+        return Ok(json!({"ok":true}));
+    }
     if payload["task"] == "billing_reconcile" {
         http::routes::mp::run(&state).await?;
         return Ok(json!({"ok":true}));

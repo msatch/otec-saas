@@ -66,6 +66,10 @@ describe('DashboardPage', () => {
     expect(await screen.findByText('88%')).toBeInTheDocument();
     expect(screen.getByText(/Auditoría de Seguimiento en 45 días/i)).toBeInTheDocument();
     expect(screen.getByText('Falta acta de asistencia en Curso Excel')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Revisar brecha/ })).toHaveAttribute(
+      'href',
+      '/app/cursos',
+    );
     expect(screen.getByText('92.5%')).toBeInTheDocument();
   });
 });

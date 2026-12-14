@@ -360,3 +360,7 @@ test('custom domain: rejects partial domainName / hostedZoneId configuration', (
   const onlyZone = new cdk.App({ context: { stage: 'prod', hostedZoneId: 'Z00530712869WM7KVE5T1' } });
   expect(() => loadConfig(onlyZone.node)).toThrow(/domainName and hostedZoneId must be provided together/);
 });
+test('mail feedback and operational alarms', () => {
+  template.resourceCountIs('AWS::SES::ConfigurationSet', 1);
+  template.hasResourceProperties('AWS::CloudWatch::Alarm', { MetricName: 'Errors' });
+});
