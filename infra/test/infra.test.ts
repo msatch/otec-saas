@@ -1,3 +1,4 @@
+import runtimeParameters from '../lib/config/runtime-parameters.json';
 import * as cdk from 'aws-cdk-lib';
 import { Template, Match } from 'aws-cdk-lib/assertions';
 import { loadConfig, PLACEHOLDER_LAMBDA } from '../lib/config/env';
@@ -378,4 +379,84 @@ test('custom domain: rejects partial domainName / hostedZoneId configuration', (
 test('mail feedback and operational alarms', () => {
   template.resourceCountIs('AWS::SES::ConfigurationSet', 1);
   template.hasResourceProperties('AWS::CloudWatch::Alarm', { MetricName: 'Errors' });
+});
+
+function apiRoleId(t: Template): string {
+  const [api] = Object.values(t.findResources('AWS::Lambda::Function', {
+    Properties: { FunctionName: 'otec-aldia-prod-api' },
+  }));
+  return api.Properties.Role['Fn::GetAtt'][0];
+}
+
+function apiRoleStatements(t: Template) {
+  const roleId = apiRoleId(t);
+  const role = t.toJSON().Resources[roleId].Properties;
+  // Only the standard logging and VPC policies are attached outside this template.
+  const executionPolicies = ['AWSLambdaBasicExecutionRole', 'AWSLambdaVPCAccessExecutionRole'];
+  expect(role.ManagedPolicyArns).toEqual(executionPolicies.map(name => ({
+    'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, `:iam::aws:policy/service-role/${name}`]],
+  })));
+  const attached = [
+    ...Object.values(t.findResources('AWS::IAM::Policy')),
+    ...Object.values(t.findResources('AWS::IAM::ManagedPolicy')),
+  ]
+    .map(p => p.Properties)
+    .filter(p => p.Roles?.some((r: { Ref: string }) => r.Ref === roleId));
+  return [...attached, ...(role.Policies ?? [])].flatMap(p => p.PolicyDocument.Statement);
+}
+
+function parameterGrants(t: Template) {
+  return apiRoleStatements(t).filter(s => s.Effect === 'Allow' && (
+    s.NotAction || [s.Action].flat().some((a: string) => /^(ssm:|kms:|[^:]*[?*])/i.test(a))
+  ));
+}
+
+const regionalArn = (suffix: string) => ({
+  'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, `:${suffix}`]],
+});
+const parameterArn = (key: string) =>
+  regionalArn(`ssm:us-west-2:123456789012:parameter/otec-aldia/prod/${key}`);
+
+function expectNamedReads(t: Template) {
+  const keys = [...runtimeParameters.plain, ...runtimeParameters.secure];
+  expect(keys).toContain('db/password');
+  expect(keys).toContain('db/platform-password');
+  expect(keys).toContain('billing/bsale-json');
+  expect(keys.some(k => /admin|[?*]/.test(k))).toBe(false);
+  const grants = parameterGrants(t);
+  expect(grants.flatMap(s => s.Action).sort()).toEqual(['kms:Decrypt', 'ssm:GetParameters']);
+  const reads = grants.find(s => [s.Action].flat().includes('ssm:GetParameters'));
+  expect(reads.Resource).toEqual(keys.map(parameterArn));
+}
+
+test('API role permits only named GetParameters reads and bound KMS decryption', () => {
+  expectNamedReads(template);
+});
+
+test('API role check rejects an extra broad managed grant alongside the named reads', () => {
+  expectNamedReads(template);
+  const widened = JSON.parse(JSON.stringify(template.toJSON()));
+  widened.Resources.ExtraPolicy = {
+    Type: 'AWS::IAM::ManagedPolicy',
+    Properties: {
+      Roles: [{ Ref: apiRoleId(template) }],
+      PolicyDocument: {
+        Version: '2012-10-17',
+        Statement: [{ Effect: 'Allow', Action: ['ssm:GetParameters'], Resource: '*' }],
+      },
+    },
+  };
+  const unsafeTemplate = Template.fromJSON(widened);
+  expect(() => expectNamedReads(unsafeTemplate)).toThrow();
+});
+
+test('API role binds KMS to SSM and the secure parameter encryption contexts', () => {
+  const decrypt = parameterGrants(template).find(s => [s.Action].flat().includes('kms:Decrypt'));
+  expect(decrypt.Resource).toEqual(regionalArn('kms:us-west-2:123456789012:key/*'));
+  expect(decrypt.Condition).toEqual({
+    StringEquals: {
+      'kms:ViaService': 'ssm.us-west-2.amazonaws.com',
+      'kms:EncryptionContext:PARAMETER_ARN': runtimeParameters.secure.map(parameterArn),
+    },
+  });
 });

@@ -17,6 +17,7 @@ import * as subscribers from 'aws-cdk-lib/aws-sns-subscriptions';
 import * as cw from 'aws-cdk-lib/aws-cloudwatch';
 import * as actions from 'aws-cdk-lib/aws-cloudwatch-actions';
 import { Construct } from 'constructs';
+import runtimeParameters from '../config/runtime-parameters.json';
 import { EnvConfig, prefix, ssmPrefix } from '../config/env';
 
 export interface BackendConstructProps {
@@ -105,18 +106,22 @@ export class BackendConstruct extends Construct {
       },
     });
 
+    // Never grant the parent path. It also contains migration-only credentials.
+    const parameterArn = (name: string) =>
+      `arn:${stack.partition}:ssm:${stack.region}:${stack.account}:parameter${sp}/${name}`;
+    const secureArns = runtimeParameters.secure.map(parameterArn);
     this.function.addToRolePolicy(new iam.PolicyStatement({
-      actions: ['ssm:GetParameter', 'ssm:GetParameters', 'ssm:GetParametersByPath'],
-      resources: [
-        `arn:${stack.partition}:ssm:${stack.region}:${stack.account}:parameter${sp}`,
-        `arn:${stack.partition}:ssm:${stack.region}:${stack.account}:parameter${sp}/*`,
-      ],
+      actions: ['ssm:GetParameters'],
+      resources: [...runtimeParameters.plain.map(parameterArn), ...secureArns],
     }));
     this.function.addToRolePolicy(new iam.PolicyStatement({
       actions: ['kms:Decrypt'],
       resources: [`arn:${stack.partition}:kms:${stack.region}:${stack.account}:key/*`],
       conditions: {
-        StringEquals: { 'kms:ViaService': `ssm.${stack.region}.amazonaws.com` },
+        StringEquals: {
+          'kms:ViaService': `ssm.${stack.region}.amazonaws.com`,
+          'kms:EncryptionContext:PARAMETER_ARN': secureArns,
+        },
       },
     }));
 

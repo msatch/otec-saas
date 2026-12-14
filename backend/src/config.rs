@@ -214,6 +214,25 @@ mod tests {
     }
 
     #[test]
+    fn runtime_names_match_the_cdk_policy_manifest() {
+        #[derive(serde::Deserialize)]
+        struct Parameters {
+            plain: Vec<String>,
+            secure: Vec<String>,
+        }
+        let manifest: Parameters = serde_json::from_str(include_str!(
+            "../../infra/lib/config/runtime-parameters.json"
+        ))
+        .unwrap();
+        let mut names = manifest.plain;
+        names.extend(manifest.secure);
+        names.sort();
+        let mut keys = runtime_keys();
+        keys.sort_unstable();
+        assert_eq!(names, keys);
+    }
+
+    #[test]
     fn parses_full_set() {
         let c = AppConfig::from_parameters(&params(), false).unwrap();
         assert_eq!(c.db_port, 5432);
