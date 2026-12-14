@@ -106,6 +106,7 @@ BEGIN
  END LOOP;
  IF event_id IS NULL THEN RAISE EXCEPTION 'nothing claimed'; END IF;
  INSERT INTO control.operators(uid,subject) VALUES(u,'google:events');
+ IF control.insights(u,'timeline','Piloto',0)::jsonb#>>'{rows,0,legal_name}' IS DISTINCT FROM 'Piloto' THEN RAISE EXCEPTION 'timeline'; END IF;
  IF jsonb_array_length(control.insights(u,'issues','',0)::jsonb->'series')<>6 THEN RAISE EXCEPTION 'monthly trend'; END IF;
 END $$;
 ROLLBACK;

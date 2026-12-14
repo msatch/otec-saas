@@ -119,14 +119,14 @@ CREATE FUNCTION platform.delivery(i uuid,p text,s text) RETURNS void LANGUAGE sq
 $$;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA platform FROM PUBLIC;
 
-CREATE FUNCTION control.insights(u uuid,section text,q text,skip int) RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+CREATE FUNCTION control.insights(u uuid,section text,q text,skip int) RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog SET timezone='America/Santiago' AS $$
 DECLARE data jsonb; trend jsonb; items jsonb; stats jsonb;
 BEGIN
  data:=control.dashboard(u,section,q,skip)::jsonb;
  WITH months AS (
  SELECT m,least(now(),m+interval '1 month') stop FROM generate_series(date_trunc('month',now())-interval '5 months',date_trunc('month',now()),interval '1 month') m
  ) SELECT jsonb_agg(jsonb_build_object('month',to_char(m,'YYYY-MM'),
- 'income',(SELECT coalesce(sum(amount-refunded),0) FROM platform.charges WHERE status='approved' AND paid>=m AND paid<=stop),
+ 'income',(SELECT coalesce(sum(amount-refunded),0) FROM platform.charges WHERE status='approved' AND paid>=m AND paid<m+interval '1 month' AND paid<=now()),
  'customers',(SELECT count(DISTINCT k.org) FROM platform.contracts k JOIN platform.charges x ON x.contract=k.id WHERE x.status='approved' AND x.due<stop AND x.due+interval '1 month'>=stop)) ORDER BY m) INTO trend FROM months;
  WITH paid AS (SELECT DISTINCT k.org FROM platform.contracts k JOIN platform.charges x ON x.contract=k.id WHERE x.status='approved'),
  cohort AS (SELECT id FROM public.organizations WHERE trial_ends_at>trial_starts_at AND trial_ends_at<=now()),
@@ -144,6 +144,14 @@ BEGIN
  UNION ALL SELECT coalesce(o.legal_name,'Plataforma'),j.topic||' · '||j.resource,j.available FROM platform.jobs j LEFT JOIN platform.charges x ON x.invoice=j.resource LEFT JOIN platform.contracts k ON k.id=x.contract LEFT JOIN public.organizations o ON o.id=k.org WHERE j.attempts>=3 OR (j.topic LIKE 'dte.%' AND j.attempts>0 AND j.available<=now())
  UNION ALL SELECT coalesce(o.legal_name,'Plataforma'),m.kind||' · '||m.state,m.created FROM platform.mail m LEFT JOIN public.organizations o ON m.org=o.id WHERE m.state IN ('uncertain','bounced','complaint','rejected') OR (m.state IN ('sending','queued') AND m.created<now()-interval '1 hour')
  ) a WHERE concat_ws(' ',legal_name,issue) ILIKE '%'||q||'%' ORDER BY since DESC,legal_name,issue LIMIT 50 OFFSET skip)x;
+ ELSIF section='timeline' THEN
+ SELECT jsonb_agg(x) INTO items FROM (
+ SELECT o.legal_name,o.rut,e.at,e.action,e.details FROM (
+ SELECT id org,created_at AS at,'Alta del OTEC' AS action, NULL::text details FROM public.organizations
+ UNION ALL SELECT org,created,'Solicitud de suscripción',plan FROM platform.contracts
+ UNION ALL SELECT org,at,action,details::text FROM platform.history WHERE action LIKE 'payment.%' OR action LIKE 'subscription.%'
+ )e JOIN public.organizations o ON o.id=e.org
+ WHERE concat_ws(' ',o.legal_name,o.rut,e.action) ILIKE '%'||q||'%' ORDER BY e.at DESC,e.org,e.action LIMIT 50 OFFSET skip)x;
  ELSIF section='activity' THEN
  SELECT jsonb_agg(x) INTO items FROM (SELECT o.legal_name,o.rut,ac.channel,a.last_event,o.onboarding_completed_at,platform.access(o.id) status
  FROM public.organizations o LEFT JOIN platform.activity a ON o.id=a.org LEFT JOIN platform.acquisition ac ON ac.uid=o.created_by_user_id
@@ -151,7 +159,7 @@ BEGIN
  ELSIF section='mail' THEN
  SELECT jsonb_agg(x) INTO items FROM (SELECT o.legal_name,m.kind,m.recipient,m.state,m.created,m.provider_id FROM platform.mail m LEFT JOIN public.organizations o ON o.id=m.org WHERE concat_ws(' ',o.legal_name,m.kind,m.recipient,m.state) ILIKE '%'||q||'%' ORDER BY m.created DESC,m.id LIMIT 50 OFFSET skip)x;
  END IF;
- IF section IN ('issues','activity','mail') THEN data:=jsonb_set(data,'{rows}',coalesce(items,'[]')); END IF;
+ IF section IN ('issues','activity','mail','timeline') THEN data:=jsonb_set(data,'{rows}',coalesce(items,'[]')); END IF;
  RETURN (data||jsonb_build_object('series',trend,'metrics',(data->'metrics')||stats))::text;
 END $$;
 REVOKE ALL ON FUNCTION control.insights FROM PUBLIC;

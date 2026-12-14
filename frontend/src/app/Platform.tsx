@@ -33,6 +33,7 @@ const sections = {
   memberships: 'Membresías',
   organizations: 'OTECs',
   payments: 'Suscripciones y pagos',
+  timeline: 'Ciclo de suscripción',
   issues: 'Incidencias',
   activity: 'Uso y adquisición',
   mail: 'Correos',
