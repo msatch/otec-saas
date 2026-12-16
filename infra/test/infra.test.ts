@@ -182,29 +182,66 @@ test('frontend: CloudFront OAC, SPA function, no global errorResponses, and /api
   });
 });
 
-test('cicd: OIDC role scoped to repo, supports existingOidcProviderArn (context & env), and includeCicdOidc=false', () => {
-  template.resourceCountIs('Custom::AWSCDKOpenIdConnectProvider', 1);
-  template.hasResourceProperties('AWS::IAM::Role', {
-    AssumeRolePolicyDocument: Match.objectLike({
-      Statement: Match.arrayWith([
-        Match.objectLike({
-          Condition: Match.objectLike({
-            StringLike: {
-              'token.actions.githubusercontent.com:sub': [
-                'repo:msatch/otec-saas:*',
-                'repo:msatch@68572928/otec-saas@1491942463:*',
-              ],
-            },
-          }),
-        }),
-      ]),
-    }),
-  });
+const mainSubjects = [
+  'repo:msatch/otec-saas:ref:refs/heads/main',
+  'repo:msatch@68572928/otec-saas@1491942463:ref:refs/heads/main',
+];
 
+function expectDeployTrust(t: Template) {
+  const roles = Object.values(t.findResources('AWS::IAM::Role', {
+    Properties: { RoleName: 'otec-aldia-prod-github-deploy' },
+  }));
+  expect(roles).toHaveLength(1);
+  expect(roles[0].Properties.AssumeRolePolicyDocument.Statement).toEqual([{
+    Effect: 'Allow',
+    Action: 'sts:AssumeRoleWithWebIdentity',
+    Principal: { Federated: expect.anything() },
+    Condition: {
+      StringEquals: {
+        'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
+        'token.actions.githubusercontent.com:sub': mainSubjects,
+      },
+    },
+  }]);
+}
+
+test('cicd: only exact main subjects and the STS audience can assume the deploy role', () => {
+  template.resourceCountIs('Custom::AWSCDKOpenIdConnectProvider', 1);
+  expectDeployTrust(template);
+});
+
+test.each([
+  'repo:msatch/otec-saas:*',
+  'repo:msatch/otec-saas:ref:refs/heads/feature',
+  'repo:msatch/otec-saas:ref:refs/tags/main',
+  'repo:msatch/otec-saas:pull_request',
+  'repo:other/otec-saas:ref:refs/heads/main',
+  'repo:msatch@1/otec-saas@1491942463:ref:refs/heads/main',
+  'repo:msatch/otec-saas:environment:prod',
+  '',
+  `${mainSubjects[0]},`,
+  `${mainSubjects[0]},repo:msatch/otec-saas:*`,
+])('cicd: rejects untrusted production subject %j', githubOidcSubs => {
+  const app = new cdk.App({ context: { stage: 'prod', githubOidcSubs } });
+  expect(() => loadConfig(app.node)).toThrow(/githubOidcSubs/);
+});
+
+test('cicd: a repository override cannot redirect production trust', () => {
+  const app = new cdk.App({ context: { stage: 'prod', githubRepo: 'other/otec-saas' } });
+  expect(() => loadConfig(app.node)).toThrow(/githubRepo/);
+});
+
+test('cicd: production can be narrowed to the verified immutable subject', () => {
+  const app = new cdk.App({ context: { stage: 'prod', githubOidcSubs: mainSubjects[1] } });
+  expect(loadConfig(app.node).githubOidcSubs).toEqual([mainSubjects[1]]);
+});
+
+test('cicd: supports an existing provider and disabling OIDC', () => {
   const existingArn = 'arn:aws:iam::782070146500:oidc-provider/token.actions.githubusercontent.com';
   const app2 = new cdk.App({ context: { stage: 'prod', existingOidcProviderArn: existingArn } });
   const t2 = Template.fromStack(createApp(app2, loadConfig(app2.node)).stack);
   t2.resourceCountIs('Custom::AWSCDKOpenIdConnectProvider', 0);
+  expectDeployTrust(t2);
   t2.hasResourceProperties('AWS::EC2::SecurityGroupIngress', {
     IpProtocol: 'tcp',
     FromPort: 5432,
@@ -214,6 +251,7 @@ test('cicd: OIDC role scoped to repo, supports existingOidcProviderArn (context 
   const app3 = new cdk.App({ context: { stage: 'prod', includeCicdOidc: false } });
   const t3 = Template.fromStack(createApp(app3, loadConfig(app3.node)).stack);
   t3.resourceCountIs('Custom::AWSCDKOpenIdConnectProvider', 0);
+  t3.resourcePropertiesCountIs('AWS::IAM::Role', { RoleName: 'otec-aldia-prod-github-deploy' }, 0);
 });
 
 test('tags: every taggable resource has Name=otec-stack-{resource_name} with distinct core names', () => {

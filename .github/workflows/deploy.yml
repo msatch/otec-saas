@@ -10,7 +10,6 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  id-token: write
   contents: read
 
 env:
@@ -58,6 +57,10 @@ jobs:
           if-no-files-found: error
 
   deploy-infra-and-backend:
+    if: github.ref == 'refs/heads/main' && github.repository == 'msatch/otec-saas'
+    permissions:
+      contents: read
+      id-token: write
     needs: [build-backend, build-frontend]
     runs-on: ubuntu-latest
     steps:
@@ -95,6 +98,10 @@ jobs:
           fi
 
   deploy-frontend:
+    if: github.ref == 'refs/heads/main' && github.repository == 'msatch/otec-saas'
+    permissions:
+      contents: read
+      id-token: write
     needs: deploy-infra-and-backend
     runs-on: ubuntu-latest
     steps:

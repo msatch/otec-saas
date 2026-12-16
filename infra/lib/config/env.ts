@@ -23,6 +23,9 @@ export interface EnvConfig {
 export const PLACEHOLDER_LAMBDA = path.join(__dirname, '..', '..', 'placeholder-lambda');
 export const DEFAULT_LAMBDA_PATH = path.join(__dirname, '..', '..', '..', 'backend', 'target', 'lambda', 'bootstrap', 'bootstrap.zip');
 
+const PRODUCTION_REPO = 'msatch/otec-saas';
+const IMMUTABLE_REPO = 'msatch@68572928/otec-saas@1491942463';
+
 export function loadConfig(node: Node): EnvConfig {
   const stage = String(node.tryGetContext('stage') ?? 'prod');
   if (!/^[a-z0-9-]+$/.test(stage)) throw new Error(`Invalid stage: ${stage}`);
@@ -32,11 +35,18 @@ export function loadConfig(node: Node): EnvConfig {
   const existingOidcProviderArn = existingOidcRaw ? String(existingOidcRaw) : undefined;
   const includeCicdRaw = node.tryGetContext('includeCicdOidc');
   const includeCicdOidc = includeCicdRaw !== false && includeCicdRaw !== 'false';
-  const githubRepo = String(node.tryGetContext('githubRepo') ?? 'msatch/otec-saas');
+  const githubRepo = String(node.tryGetContext('githubRepo') ?? PRODUCTION_REPO);
+  const isProd = stage === 'prod';
+  if (isProd && githubRepo !== PRODUCTION_REPO) {
+    throw new Error('githubRepo must match the production repository');
+  }
+  const ref = isProd ? 'ref:refs/heads/main' : '*';
+  const defaultSubjects = [`repo:${githubRepo}:${ref}`, `repo:${IMMUTABLE_REPO}:${ref}`];
   const oidcSubsRaw = node.tryGetContext('githubOidcSubs');
-  const githubOidcSubs = oidcSubsRaw
-    ? String(oidcSubsRaw).split(',')
-    : [`repo:${githubRepo}:*`, 'repo:msatch@68572928/otec-saas@1491942463:*'];
+  const githubOidcSubs = oidcSubsRaw === undefined ? defaultSubjects : String(oidcSubsRaw).split(',');
+  if (isProd && githubOidcSubs.some(subject => !defaultSubjects.includes(subject))) {
+    throw new Error('githubOidcSubs must contain only exact production main branch subjects');
+  }
 
   const domainNameRaw = node.tryGetContext('domainName') ?? process.env.CUSTOM_DOMAIN_NAME;
   const domainName = domainNameRaw ? String(domainNameRaw).trim().toLowerCase() : undefined;
@@ -69,7 +79,7 @@ export function loadConfig(node: Node): EnvConfig {
 
   return {
     stage,
-    isProd: stage === 'prod',
+    isProd,
     region: String(node.tryGetContext('region') ?? process.env.CDK_DEFAULT_REGION ?? 'us-west-2'),
     account: process.env.CDK_DEFAULT_ACCOUNT,
     existingOidcProviderArn,
