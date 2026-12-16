@@ -23,13 +23,16 @@ export class CicdOidcConstruct extends Construct {
           clientIds: ['sts.amazonaws.com'],
         });
 
+    const audience = { 'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com' };
+    const subjects = { 'token.actions.githubusercontent.com:sub': config.githubOidcSubs };
+    const trust = config.isProd
+      ? { StringEquals: { ...audience, ...subjects } }
+      : { StringEquals: audience, StringLike: subjects };
+
     this.deployRole = new iam.Role(this, 'DeployRole', {
       roleName: `${prefix(config.stage)}-github-deploy`,
       maxSessionDuration: cdk.Duration.hours(1),
-      assumedBy: new iam.WebIdentityPrincipal(provider.openIdConnectProviderArn, {
-        StringEquals: { 'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com' },
-        StringLike: { 'token.actions.githubusercontent.com:sub': config.githubOidcSubs },
-      }),
+      assumedBy: new iam.WebIdentityPrincipal(provider.openIdConnectProviderArn, trust),
     });
 
     const arn = (svc: string, res: string) => `arn:${stack.partition}:${svc}:${stack.region}:${stack.account}:${res}`;
